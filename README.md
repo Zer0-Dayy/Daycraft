@@ -7,10 +7,10 @@ Daycraft is a self-hosted checklist for tasks and habits with repeat schedules, 
 ### Import the Compose file
 
 1. If Beaver is still using host port **3003**, stop it from its CasaOS tile to free that port.
-2. In CasaOS, open the App Store, choose **Custom Install**, then **Import** and paste the contents of [compose.yaml](https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/main/compose.yaml).
+2. Open **Custom Install** in CasaOS, choose **Import**, and paste the contents of [compose.yaml](https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/main/compose.yaml).
 3. Install and open the **Daycraft** tile, or visit `http://YOUR_CASAOS_IP:3003`.
 
-The Compose file uses the `v1.0.1` image for AMD64 and ARM64. GitHub Container Registry initially makes new packages private. If the image is unavailable to CasaOS, use the local build below. A package owner can make the image public in the [package settings](https://github.com/users/Zer0-Dayy/packages/container/package/daycraft) to enable anonymous pulls.
+The Compose file pulls the public `v1.0.1` image for AMD64 and ARM64.
 
 ### Build directly on the CasaOS host
 
