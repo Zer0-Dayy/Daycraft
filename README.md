@@ -10,14 +10,14 @@ Daycraft is a self-hosted checklist for tasks and habits with repeat schedules, 
 2. In CasaOS, open the App Store, choose **Custom Install**, then **Import** and paste the contents of [compose.yaml](https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/main/compose.yaml).
 3. Install and open the **Daycraft** tile, or visit `http://YOUR_CASAOS_IP:3003`.
 
-The Compose file uses the `v1.0.0` image for AMD64 and ARM64. GitHub Container Registry initially makes new packages private. If the image is unavailable to CasaOS, use the local build below. A package owner can make the image public in the [package settings](https://github.com/users/Zer0-Dayy/packages/container/package/daycraft) to enable anonymous pulls.
+The Compose file uses the `v1.0.1` image for AMD64 and ARM64. GitHub Container Registry initially makes new packages private. If the image is unavailable to CasaOS, use the local build below. A package owner can make the image public in the [package settings](https://github.com/users/Zer0-Dayy/packages/container/package/daycraft) to enable anonymous pulls.
 
 ### Build directly on the CasaOS host
 
 ```bash
 git clone https://github.com/Zer0-Dayy/Daycraft.git
 cd Daycraft
-docker build -t ghcr.io/zer0-dayy/daycraft:v1.0.0 .
+docker build -t ghcr.io/zer0-dayy/daycraft:v1.0.1 .
 docker compose up -d --pull never
 ```
 
@@ -48,4 +48,4 @@ python -m unittest discover -s tests
 flask --app daycraft run --port 3003
 ```
 
-GitHub Actions runs the checks and publishes AMD64 and ARM64 images to GitHub Container Registry for tags such as `v1.0.0`.
+GitHub Actions runs the checks and publishes AMD64 and ARM64 images to GitHub Container Registry for tags such as `v1.0.1`.

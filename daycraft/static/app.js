@@ -283,7 +283,8 @@ function renderHeatmap() {
       const weekStart = shiftDate(start, column * 7);
       const labelDate = column === 0 ? first : weekStart;
       const month = labelDate.slice(0, 7);
-      const label = month !== previousMonth ? monthFormat.format(utcDate(labelDate)) : "";
+      const hasRoom = column > 0 || shiftDate(weekStart, 14).startsWith(month);
+      const label = month !== previousMonth && hasRoom ? monthFormat.format(utcDate(labelDate)) : "";
       previousMonth = month;
       months.push(element("span", "", label));
       for (let row = 0; row < 7; row++) {
@@ -323,7 +324,8 @@ function renderHeatmap() {
   for (const button of grid.querySelectorAll("button")) {
     button.setAttribute("aria-pressed", String(button.dataset.activityDate === date));
   }
-  if (date <= today && date >= shiftDate(today, -364)) updateHeatmapDetail(date);
+  const detailDay = date <= today && date >= shiftDate(today, -364) ? date : today;
+  updateHeatmapDetail(detailDay);
 }
 
 function scrollActivityToRecent() {

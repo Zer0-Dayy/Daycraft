@@ -1,7 +1,7 @@
 name: daycraft
 services:
   daycraft:
-    image: ghcr.io/zer0-dayy/daycraft:v1.0.0
+    image: ghcr.io/zer0-dayy/daycraft:v1.0.1
     ports:
       - target: 3003
         published: "3003"
@@ -45,4 +45,4 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "1.0.0"
+  version: "1.0.1"
