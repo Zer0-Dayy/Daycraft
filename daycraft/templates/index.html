@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f2">
+  <title>Daycraft</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8m-8 6h8"/></symbol>
+    <symbol id="activity-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.1"/><rect x="14" y="4" width="6" height="6" rx="1.1"/><rect x="4" y="14" width="6" height="6" rx="1.1"/><rect x="14" y="14" width="6" height="6" rx="1.1"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="pencil" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l5-1 11-11a2 2 0 0 0-5-5L4 14l-1 6h1Z"/></symbol>
+    <symbol id="archive" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-9 4h4"/></symbol>
+    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9c2 2.3 3 5.3 3 9s-1 6.7-3 9c-2-2.3-3-5.3-3-9s1-6.7 3-9Z"/></symbol>
+  </svg>
+
+  <a class="skip-link" href="#main">Skip to content</a>
+  <aside class="sidebar">
+    <a href="#schedule" class="brand">
+      <img src="{{ url_for('static', filename='icon.png') }}" width="41" height="41" alt="">
+      <span>Daycraft</span>
+    </a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#schedule" data-view="schedule" aria-current="page"><svg class="icon"><use href="#calendar"/></svg>Schedule</a>
+      <a href="#items" data-view="items"><svg class="icon"><use href="#list"/></svg>All items</a>
+      <a href="#activity" data-view="activity"><svg class="icon"><use href="#activity-grid"/></svg>Activity</a>
+    </nav>
+    <div class="timezone" title="Tracker timezone"><svg class="icon"><use href="#globe"/></svg><span id="timezone"></span></div>
+  </aside>
+
+  <main class="main" id="main">
+    <div class="topbar">
+      <span id="view-name" class="view-name">Schedule</span>
+      <button type="button" class="button primary" id="new-item"><svg class="icon"><use href="#plus"/></svg>New item</button>
+    </div>
+    <p id="notice" class="notice" role="status" hidden></p>
+
+    <div id="schedule-view">
+      <header class="page-heading">
+        <div><p id="day-date" class="date-label"></p><h1 id="day-title">Today</h1></div>
+        <button type="button" class="button secondary" id="today-button"><svg class="icon"><use href="#calendar"/></svg>Go to today</button>
+      </header>
+      <section class="week" aria-label="Week schedule">
+        <button type="button" class="icon-button week-arrow" id="prev-week" aria-label="Previous week"><svg class="icon"><use href="#left"/></svg></button>
+        <div id="week-days" class="week-days"></div>
+        <button type="button" class="icon-button week-arrow" id="next-week" aria-label="Next week"><svg class="icon"><use href="#right"/></svg></button>
+      </section>
+      <div class="day-layout">
+        <section class="panel checklist" aria-labelledby="checklist-title">
+          <div class="panel-heading">
+            <h2 id="checklist-title">Checklist</h2>
+            <span id="checklist-count" class="count-tag"></span>
+          </div>
+          <div id="checklist"><p class="loading">Loading your checklist…</p></div>
+        </section>
+        <section class="progress-panel" aria-labelledby="progress-title">
+          <h2 id="progress-title">Day progress</h2>
+          <div class="progress-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-track" cx="60" cy="60" r="51"/>
+              <circle id="ring-value" class="ring-value" cx="60" cy="60" r="51" pathLength="100" stroke-dasharray="0 100"/>
+            </svg>
+            <strong id="progress-percent">0%</strong>
+          </div>
+          <p id="progress-text">0 of 0 complete</p>
+        </section>
+      </div>
+    </div>
+
+    <section id="activity-view" class="panel activity" aria-labelledby="activity-title">
+      <div class="panel-heading activity-heading">
+        <div>
+          <h2 id="activity-title">Flow State</h2>
+          <p class="muted">Completed tasks and habits over the past year</p>
+        </div>
+        <p id="activity-total" class="activity-total"></p>
+      </div>
+      <div id="heatmap-scroll" class="heatmap-scroll" tabindex="0" aria-label="Scroll the activity calendar">
+        <div class="heatmap">
+          <div class="day-labels" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+          <div class="heatmap-body">
+            <div id="heatmap-months" class="heatmap-months" aria-hidden="true"></div>
+            <div id="heatmap-grid" class="heatmap-grid" role="group" aria-label="Activity by date"></div>
+          </div>
+        </div>
+      </div>
+      <div class="heatmap-footer">
+        <p id="heatmap-detail" aria-live="polite">Select a day to see its checklist.</p>
+        <div class="heatmap-legend" aria-label="Activity scale from zero to eight or more completions">
+          <span>Less</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>More</span>
+        </div>
+      </div>
+    </section>
+
+    <section id="items-view" hidden aria-labelledby="items-title">
+      <header class="page-heading"><div><h1 id="items-title">All items</h1><p class="muted">Manage your tasks, habits, and schedules.</p></div></header>
+      <div id="library" class="panel"><p class="loading">Loading items…</p></div>
+    </section>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="item-form">
+      <header class="dialog-heading">
+        <h2 id="editor-title">New item</h2>
+        <button type="button" class="icon-button" id="close-editor" aria-label="Close editor"><svg class="icon"><use href="#close"/></svg></button>
+      </header>
+      <label class="field">Name<input id="item-name" name="title" placeholder="e.g. Morning routine" maxlength="100" required autofocus></label>
+      <fieldset>
+        <legend>Type</legend>
+        <div class="segmented">
+          <label><input type="radio" name="kind" value="task" checked><span>Task</span></label>
+          <label><input type="radio" name="kind" value="habit"><span>Habit</span></label>
+        </div>
+      </fieldset>
+      <label class="field">Repeat
+        <select id="frequency" name="frequency">
+          <option value="once">One time</option>
+          <option value="daily">Every day</option>
+          <option value="weekly">Selected weekdays</option>
+        </select>
+      </label>
+      <label id="date-field" class="field">Scheduled date<input type="date" id="scheduled-date" name="scheduled_date"></label>
+      <fieldset id="weekday-field" hidden>
+        <legend>Repeat every week on</legend>
+        <div id="weekday-options" class="weekday-options"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Subtasks <span class="optional">Optional</span></legend>
+        <div id="step-fields" class="step-fields"></div>
+        <button type="button" class="button secondary add-step" id="add-step"><svg class="icon"><use href="#plus"/></svg>Add subtask</button>
+      </fieldset>
+      <p id="editor-error" class="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <button type="button" class="button secondary" id="cancel-editor">Cancel</button>
+        <button type="submit" class="button primary" id="save-item">Save item</button>
+      </footer>
+    </form>
+  </dialog>
+</body>
+</html>

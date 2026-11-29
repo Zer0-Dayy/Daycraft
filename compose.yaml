@@ -1,0 +1,48 @@
+name: daycraft
+services:
+  daycraft:
+    image: ghcr.io/zer0-dayy/daycraft:v1.0.0
+    ports:
+      - target: 3003
+        published: "3003"
+        protocol: tcp
+    environment:
+      DAYCRAFT_TZ: Africa/Tunis
+    volumes:
+      - daycraft-data:/data
+    restart: unless-stopped
+    x-casaos:
+      ports:
+        - container: "3003"
+          description:
+            en_US: Daycraft web interface
+      volumes:
+        - container: /data
+          description:
+            en_US: Daycraft database
+      envs:
+        - container: DAYCRAFT_TZ
+          description:
+            en_US: Tracker time zone as an IANA name
+volumes:
+  daycraft-data:
+    name: daycraft-data
+x-casaos:
+  id: io.github.zer0-dayy.daycraft
+  main: daycraft
+  index: /
+  port_map: "3003"
+  scheme: http
+  icon: https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/main/daycraft/static/icon.png
+  title:
+    en_US: Daycraft
+  tagline:
+    en_US: A daily checklist for tasks and habits
+  description:
+    en_US: Track recurring routines, reusable subtasks, and a year of activity.
+  category: Productivity
+  developer: Zer0-Dayy
+  architectures:
+    - amd64
+    - arm64
+  version: "1.0.0"

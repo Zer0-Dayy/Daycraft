@@ -1,0 +1,149 @@
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import date
+
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY
+);
+
+CREATE TABLE IF NOT EXISTS item_versions (
+    item_id INTEGER NOT NULL REFERENCES items(id),
+    effective_date TEXT NOT NULL,
+    definition TEXT NOT NULL,
+    archived INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (item_id, effective_date)
+);
+
+CREATE TABLE IF NOT EXISTS occurrences (
+    item_id INTEGER NOT NULL REFERENCES items(id),
+    day TEXT NOT NULL,
+    snapshot TEXT NOT NULL,
+    steps_checked TEXT NOT NULL,
+    completed INTEGER NOT NULL,
+    PRIMARY KEY (item_id, day)
+);
+
+CREATE INDEX IF NOT EXISTS occurrences_by_day ON occurrences (day);
+CREATE INDEX IF NOT EXISTS activity_by_day ON occurrences (day) WHERE completed = 1;
+"""
+
+
+@contextmanager
+def connect(path):
+    db = sqlite3.connect(path, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def initialize(path):
+    with connect(path) as db:
+        db.execute("PRAGMA journal_mode = WAL")
+        db.executescript(SCHEMA)
+
+
+def definitions_on(db, day):
+    rows = db.execute(
+        """
+        SELECT version.item_id, version.definition
+        FROM item_versions AS version
+        JOIN (
+            SELECT item_id, MAX(effective_date) AS effective_date
+            FROM item_versions
+            WHERE effective_date <= ?
+            GROUP BY item_id
+        ) AS latest USING (item_id, effective_date)
+        WHERE version.archived = 0
+        ORDER BY version.item_id
+        """,
+        (day,),
+    )
+    return {row["item_id"]: json.loads(row["definition"]) for row in rows}
+
+
+def save_version(db, item_id, effective_date, definition, *, archived=False):
+    db.execute(
+        """
+        INSERT INTO item_versions (item_id, effective_date, definition, archived)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT (item_id, effective_date) DO UPDATE SET
+            definition = excluded.definition, archived = excluded.archived
+        """,
+        (item_id, effective_date, json.dumps(definition), archived),
+    )
+
+
+def is_due(definition, day):
+    match definition["frequency"]:
+        case "once":
+            return definition["scheduled_date"] == day.isoformat()
+        case "weekly":
+            return day.weekday() in definition["weekdays"]
+        case "daily":
+            return True
+    return False
+
+
+def day_items(db, day):
+    calendar_day = date.fromisoformat(day)
+    items = {
+        item_id: {**definition, "completed": False, "steps_checked": []}
+        for item_id, definition in definitions_on(db, day).items()
+        if is_due(definition, calendar_day)
+    }
+    rows = db.execute(
+        "SELECT * FROM occurrences WHERE day = ?",
+        (day,),
+    )
+    for row in rows:
+        items[row["item_id"]] = {
+            **json.loads(row["snapshot"]),
+            "completed": bool(row["completed"]),
+            "steps_checked": json.loads(row["steps_checked"]),
+        }
+    return list(items.values())
+
+
+def activity_counts(db, first_day, last_day):
+    rows = db.execute(
+        """
+        SELECT day, COUNT(*) AS count FROM occurrences
+        WHERE completed = 1 AND day BETWEEN ? AND ?
+        GROUP BY day ORDER BY day
+        """,
+        (first_day, last_day),
+    )
+    return {row["day"]: row["count"] for row in rows}
+
+
+def set_completion(db, item, day, completed, step):
+    checked = set(item["steps_checked"])
+    step_count = len(item["steps"])
+    if step is None:
+        checked = set(range(step_count)) if completed else set()
+    else:
+        if completed:
+            checked.add(step)
+        else:
+            checked.discard(step)
+        completed = len(checked) == step_count
+
+    if completed == item["completed"] and checked == set(item["steps_checked"]):
+        return
+    snapshot = {key: value for key, value in item.items() if key not in ("completed", "steps_checked")}
+    db.execute(
+        """
+        INSERT INTO occurrences (item_id, day, snapshot, steps_checked, completed)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (item_id, day) DO UPDATE SET
+            steps_checked = excluded.steps_checked, completed = excluded.completed
+        """,
+        (item["id"], day, json.dumps(snapshot), json.dumps(sorted(checked)), completed),
+    )
