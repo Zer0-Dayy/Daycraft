@@ -43,6 +43,8 @@ Open **Daycraft → Settings** in CasaOS. Set the image to `ghcr.io/zer0-dayy/da
 
 If the old container is empty after a reboot, check whether an earlier container or the previous Docker volume still has its database. Run `sudo docker volume ls --filter name=daycraft` to locate old volumes. For a volume that exists, `sudo docker volume inspect --format '{{.Mountpoint}}' VOLUME_NAME` shows where to look for `daycraft.sqlite3` on a standard local Docker installation. Keep old containers, volumes, and backups until you have verified the updated tracker. A new install can only recover records from an existing database or backup.
 
+For an existing install managed directly with Docker Compose that uses the named volume `daycraft-data`, keep your current Compose file. Back up the container as above, change only the image to `ghcr.io/zer0-dayy/daycraft:v1.0.2`, and run `docker compose up -d --pull always` to reuse that volume.
+
 ### Build directly on the CasaOS host
 
 ```bash
