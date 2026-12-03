@@ -1,7 +1,7 @@
 name: daycraft
 services:
   daycraft:
-    image: ghcr.io/zer0-dayy/daycraft:v1.0.1
+    image: ghcr.io/zer0-dayy/daycraft:v1.0.2
     ports:
       - target: 3003
         published: "3003"
@@ -9,7 +9,9 @@ services:
     environment:
       DAYCRAFT_TZ: Africa/Tunis
     volumes:
-      - daycraft-data:/data
+      - type: bind
+        source: /DATA/AppData/daycraft
+        target: /data
     restart: unless-stopped
     x-casaos:
       ports:
@@ -24,9 +26,6 @@ services:
         - container: DAYCRAFT_TZ
           description:
             en_US: Tracker time zone as an IANA name
-volumes:
-  daycraft-data:
-    name: daycraft-data
 x-casaos:
   id: io.github.zer0-dayy.daycraft
   main: daycraft
@@ -45,4 +44,4 @@ x-casaos:
   architectures:
     - amd64
     - arm64
-  version: "1.0.1"
+  version: "1.0.2"
