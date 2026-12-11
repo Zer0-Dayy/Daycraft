@@ -28,6 +28,14 @@ CREATE TABLE IF NOT EXISTS occurrences (
 
 CREATE INDEX IF NOT EXISTS occurrences_by_day ON occurrences (day);
 CREATE INDEX IF NOT EXISTS activity_by_day ON occurrences (day) WHERE completed = 1;
+
+CREATE TABLE IF NOT EXISTS weekly_schedule (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    revision INTEGER NOT NULL,
+    start_minute INTEGER NOT NULL,
+    end_minute INTEGER NOT NULL,
+    blocks TEXT NOT NULL
+);
 """
 
 
@@ -60,7 +68,7 @@ def definitions_on(db, day):
             WHERE effective_date <= ?
             GROUP BY item_id
         ) AS latest USING (item_id, effective_date)
-        WHERE version.archived = 0
+        WHERE version.archived = 0 AND json_extract(version.definition, '$.kind') = 'habit'
         ORDER BY version.item_id
         """,
         (day,),
@@ -99,7 +107,7 @@ def day_items(db, day):
         if is_due(definition, calendar_day)
     }
     rows = db.execute(
-        "SELECT * FROM occurrences WHERE day = ?",
+        "SELECT * FROM occurrences WHERE day = ? AND json_extract(snapshot, '$.kind') = 'habit'",
         (day,),
     )
     for row in rows:
@@ -116,6 +124,7 @@ def activity_counts(db, first_day, last_day):
         """
         SELECT day, COUNT(*) AS count FROM occurrences
         WHERE completed = 1 AND day BETWEEN ? AND ?
+          AND json_extract(snapshot, '$.kind') = 'habit'
         GROUP BY day ORDER BY day
         """,
         (first_day, last_day),

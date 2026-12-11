@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from daycraft import create_app
+from daycraft import create_app, storage
 
 
 class TrackerTest(unittest.TestCase):
@@ -109,7 +109,7 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(self.complete(original, "2026-12-29", True, 0).status_code, 409)
         self.assertEqual(self.dashboard()["items"][0]["steps"], ["Updated step"])
         self.assertEqual(self.dashboard()["activity"], {})
-        self.assertEqual(self.complete(original, "2026-12-28", True, 0).status_code, 204)
+        self.assertEqual(self.complete(original, "2026-12-28", True, 0).status_code, 400)
         self.assertEqual(self.dashboard("2026-12-28")["items"][0]["steps"], ["Original step"])
 
     def test_timezone_rollover_and_calendar_window(self):
@@ -122,12 +122,14 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(state["today"], "2026-12-29")
         self.assertFalse(state["items"][0]["completed"])
         self.assertEqual(state["activity"], {"2026-12-28": 1})
+        self.assertEqual(self.complete(item, "2026-12-28", False).status_code, 400)
+        self.assertEqual(self.dashboard()["activity"], {"2026-12-28": 1})
         self.now = datetime(2027, 12, 28, 8, tzinfo=timezone.utc)
         self.assertEqual(self.dashboard()["activity"], {})
 
-    def test_one_time_task_and_invalid_requests(self):
+    def test_one_time_habit_and_invalid_requests(self):
         day = "2026-12-28"
-        item = self.create_item(kind="task", frequency="once", scheduled_date=day)
+        item = self.create_item(frequency="once", scheduled_date=day)
         self.assertFalse(self.dashboard("2026-12-29")["items"])
         self.assertEqual(self.complete(item, day, True, 0).status_code, 400)
         self.assertEqual(self.complete(item, day, True).status_code, 204)
@@ -137,6 +139,22 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         response = self.client.post("/api/items", json=item, headers={"Origin": "https://example.com"})
         self.assertEqual(response.status_code, 400)
+        response = self.client.post("/api/items", json={**item, "kind": "task"})
+        self.assertEqual(response.status_code, 400)
+
+    def test_legacy_tasks_are_excluded_from_habits_and_activity(self):
+        day = "2026-12-28"
+        habit = self.create_item()
+        self.assertEqual(self.complete(habit, day, True).status_code, 204)
+        with storage.connect(self.config["DATABASE"]) as db:
+            task_id = db.execute("INSERT INTO items DEFAULT VALUES").lastrowid
+            task = {**habit, "id": task_id, "kind": "task", "title": "Prior task"}
+            storage.save_version(db, task_id, day, task)
+            storage.set_completion(db, {**task, "steps_checked": [], "completed": False}, day, True, None)
+        self.assertEqual(self.client.get("/api/items").json["items"], [habit])
+        self.assertEqual([row["id"] for row in self.dashboard()["items"]], [habit["id"]])
+        self.assertEqual(self.dashboard()["activity"], {day: 1})
+        self.assertEqual(self.complete(task, day, False).status_code, 404)
 
 
 if __name__ == "__main__":

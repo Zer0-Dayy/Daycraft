@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from flask import Flask, render_template, request
 from werkzeug.exceptions import HTTPException
 
-from . import storage
+from . import schedule, storage
 
 
 class InvalidInput(ValueError):
@@ -33,15 +33,14 @@ def text_field(value, label, limit):
 
 def read_definition(body, today, previous=None):
     title = text_field(body.get("title"), "Name", 100)
-    kind = body.get("kind")
-    if kind not in ("task", "habit"):
-        raise InvalidInput("Choose Task or Habit.")
+    if body.get("kind", "habit") != "habit":
+        raise InvalidInput("Create scheduled blocks in Schedule Builder.")
     frequency = body.get("frequency")
     if frequency not in ("once", "daily", "weekly"):
         raise InvalidInput("Choose a repeat schedule.")
     steps = body.get("steps", [])
     if not isinstance(steps, list) or len(steps) > 30:
-        raise InvalidInput("An item can have up to 30 subtasks.")
+        raise InvalidInput("A habit can have up to 30 subtasks.")
     steps = [text_field(step, "Subtask name", 120) for step in steps]
 
     weekdays = []
@@ -56,11 +55,11 @@ def read_definition(body, today, previous=None):
     elif frequency == "once":
         scheduled_date = parse_day(body.get("scheduled_date")).isoformat()
         if scheduled_date < today and scheduled_date != (previous or {}).get("scheduled_date"):
-            raise InvalidInput("Schedule a one-time item for today or a later date.")
+            raise InvalidInput("Schedule a one-time habit for today or a later date.")
 
     return {
         "title": title,
-        "kind": kind,
+        "kind": "habit",
         "frequency": frequency,
         "scheduled_date": scheduled_date,
         "weekdays": weekdays,
@@ -98,7 +97,7 @@ def create_app(config=None):
 
     @app.get("/")
     def index():
-        return render_template("index.html")
+        return render_template("index.html", colors=schedule.COLORS)
 
     @app.get("/health")
     def health():
@@ -121,6 +120,26 @@ def create_app(config=None):
                 "items": storage.day_items(db, selected_day.isoformat()),
                 "activity": storage.activity_counts(db, first_day.isoformat(), current_day.isoformat()),
             }
+
+    @app.get("/api/schedule")
+    def get_schedule():
+        with storage.connect(database) as db:
+            return schedule.load_schedule(db)
+
+    @app.put("/api/schedule")
+    def update_schedule():
+        request.max_content_length = 6 * 1024 * 1024
+        body = json_body()
+        revision = body.get("revision")
+        if type(revision) is not int or revision < 0:
+            raise InvalidInput("Open Schedule Builder again before saving.")
+        updated = schedule.read_schedule(body)
+        with storage.connect(database) as db:
+            db.execute("BEGIN IMMEDIATE")
+            if schedule.load_schedule(db)["revision"] != revision:
+                return {"error": "The schedule changed in another tab. Discard this draft to load the latest version."}, 409
+            schedule.save_schedule(db, updated, revision + 1)
+        return {**updated, "revision": revision + 1}
 
     @app.get("/api/items")
     def list_items():
@@ -145,9 +164,9 @@ def create_app(config=None):
             db.execute("BEGIN IMMEDIATE")
             previous = storage.definitions_on(db, current_day).get(item_id)
             if previous is None:
-                return {"error": "This item is no longer active."}, 404
+                return {"error": "This habit is no longer active."}, 404
             if body.get("revision") != previous["revision"]:
-                return {"error": "This item changed in another tab. Reopen the editor and try again."}, 409
+                return {"error": "This habit changed in another tab. Reopen the editor and try again."}, 409
             definition = read_definition(body, current_day, previous)
             definition["id"] = item_id
             storage.save_version(db, item_id, current_day, definition)
@@ -161,26 +180,27 @@ def create_app(config=None):
             db.execute("BEGIN IMMEDIATE")
             definition = storage.definitions_on(db, current_day).get(item_id)
             if definition is None:
-                return {"error": "This item is no longer active."}, 404
+                return {"error": "This habit is no longer active."}, 404
             if body.get("revision") != definition["revision"]:
-                return {"error": "This item changed in another tab. Review it before archiving."}, 409
+                return {"error": "This habit changed in another tab. Review it before archiving."}, 409
             storage.save_version(db, item_id, current_day, definition, archived=True)
         return "", 204
 
     @app.put("/api/days/<day>/items/<int:item_id>")
     def update_completion(day, item_id):
-        if parse_day(day) > today():
-            raise InvalidInput("Future occurrences can be completed when their day arrives.")
+        requested_day = parse_day(day)
         body = json_body()
         completed = body.get("completed")
         step = body.get("step")
         if type(completed) is not bool:
-            raise InvalidInput("Choose whether the item is complete.")
+            raise InvalidInput("Choose whether the habit is complete.")
         with storage.connect(database) as db:
             db.execute("BEGIN IMMEDIATE")
+            if requested_day != today():
+                raise InvalidInput("Only today's habits can be changed.")
             item = next((item for item in storage.day_items(db, day) if item["id"] == item_id), None)
             if item is None:
-                return {"error": "This item is no longer scheduled for that date."}, 404
+                return {"error": "This habit is no longer due today."}, 404
             if body.get("revision") != item["revision"]:
                 return {"error": "This checklist changed. Review it before checking another item."}, 409
             if step is not None and (type(step) is not int or not 0 <= step < len(item["steps"])):
@@ -189,6 +209,7 @@ def create_app(config=None):
         return "", 204
 
     @app.errorhandler(InvalidInput)
+    @app.errorhandler(schedule.InvalidSchedule)
     def bad_input(error):
         return {"error": str(error)}, 400
 

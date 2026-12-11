@@ -1,7 +1,7 @@
 name: daycraft
 services:
   daycraft:
-    image: ghcr.io/zer0-dayy/daycraft:v1.0.2
+    image: ghcr.io/zer0-dayy/daycraft:v2.0.0
     ports:
       - target: 3003
         published: "3003"
@@ -10,7 +10,7 @@ services:
       DAYCRAFT_TZ: Africa/Tunis
     volumes:
       - type: bind
-        source: /DATA/AppData/daycraft
+        source: /DATA/AppData/daycraft-v2
         target: /data
     restart: unless-stopped
     x-casaos:
@@ -32,16 +32,16 @@ x-casaos:
   index: /
   port_map: "3003"
   scheme: http
-  icon: https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/main/daycraft/static/icon.png
+  icon: https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/v2.0.0/daycraft/static/icon.png
   title:
     en_US: Daycraft
   tagline:
-    en_US: A daily checklist for tasks and habits
+    en_US: A weekly timetable and daily habit tracker
   description:
-    en_US: Track recurring routines, reusable subtasks, and a year of activity.
+    en_US: Plan a repeating week, check off daily habits, and see a year of activity.
   category: Productivity
   developer: Zer0-Dayy
   architectures:
     - amd64
     - arm64
-  version: "1.0.2"
+  version: "2.0.0"

@@ -1,135 +1,147 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f6f2">
+  <meta name="theme-color" content="#131416">
   <title>Daycraft</title>
-  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='icon.png', v='2') }}">
+  <script src="{{ url_for('static', filename='theme.js') }}"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
   <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
 </head>
 <body>
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
-    <symbol id="list" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8m-8 6h8"/></symbol>
-    <symbol id="activity-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.1"/><rect x="14" y="4" width="6" height="6" rx="1.1"/><rect x="4" y="14" width="6" height="6" rx="1.1"/><rect x="14" y="14" width="6" height="6" rx="1.1"/></symbol>
+    <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m4 0h3m-10 3h3"/></symbol>
+    <symbol id="checklist-icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></symbol>
+    <symbol id="activity-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
     <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
-    <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
     <symbol id="pencil" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l5-1 11-11a2 2 0 0 0-5-5L4 14l-1 6h1Z"/></symbol>
     <symbol id="archive" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8m-9 4h4"/></symbol>
-    <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9c2 2.3 3 5.3 3 9s-1 6.7-3 9c-2-2.3-3-5.3-3-9s1-6.7 3-9Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-17-7 1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.7 15.2a9 9 0 0 1-11.9-11.9 9 9 0 1 0 11.9 11.9Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="clipboard" viewBox="0 0 24 24"><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M8 12h8m-8 4h5"/></symbol>
   </svg>
 
   <a class="skip-link" href="#main">Skip to content</a>
-  <aside class="sidebar">
-    <a href="#schedule" class="brand">
-      <img src="{{ url_for('static', filename='icon.png') }}" width="41" height="41" alt="">
-      <span>Daycraft</span>
-    </a>
-    <nav class="nav" aria-label="Main navigation">
-      <a href="#schedule" data-view="schedule" aria-current="page"><svg class="icon"><use href="#calendar"/></svg>Schedule</a>
-      <a href="#items" data-view="items"><svg class="icon"><use href="#list"/></svg>All items</a>
-      <a href="#activity" data-view="activity"><svg class="icon"><use href="#activity-grid"/></svg>Activity</a>
-    </nav>
-    <div class="timezone" title="Tracker timezone"><svg class="icon"><use href="#globe"/></svg><span id="timezone"></span></div>
-  </aside>
-
-  <main class="main" id="main">
-    <div class="topbar">
-      <span id="view-name" class="view-name">Schedule</span>
-      <button type="button" class="button primary" id="new-item"><svg class="icon"><use href="#plus"/></svg>New item</button>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#home" class="brand">
+        <img src="{{ url_for('static', filename='icon.png', v='2') }}" width="38" height="38" alt="">
+        <span>Daycraft</span>
+      </a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#home" data-view="home" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>Home</a>
+        <a href="#builder" data-view="builder"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>Schedule Builder</a>
+        <a href="#habits" data-view="habits"><svg class="icon" aria-hidden="true"><use href="#checklist-icon"/></svg>Habits</a>
+        <a href="#activity" data-view="activity"><svg class="icon" aria-hidden="true"><use href="#activity-grid"/></svg>Activity</a>
+      </nav>
+      <button type="button" class="icon-button theme-button" id="theme-toggle" aria-label="Switch to light theme"><svg class="icon" aria-hidden="true"><use href="#sun"/></svg></button>
     </div>
+  </header>
+
+  <main class="main" id="main" tabindex="-1">
     <p id="notice" class="notice" role="status" hidden></p>
-
-    <div id="schedule-view">
+    <section id="home-view" aria-labelledby="home-title">
       <header class="page-heading">
-        <div><p id="day-date" class="date-label"></p><h1 id="day-title">Today</h1></div>
-        <button type="button" class="button secondary" id="today-button"><svg class="icon"><use href="#calendar"/></svg>Go to today</button>
+        <div><p class="eyebrow" id="home-date"></p><h1 id="home-title">Home</h1></div>
       </header>
-      <section class="week" aria-label="Week schedule">
-        <button type="button" class="icon-button week-arrow" id="prev-week" aria-label="Previous week"><svg class="icon"><use href="#left"/></svg></button>
-        <div id="week-days" class="week-days"></div>
-        <button type="button" class="icon-button week-arrow" id="next-week" aria-label="Next week"><svg class="icon"><use href="#right"/></svg></button>
-      </section>
-      <div class="day-layout">
-        <section class="panel checklist" aria-labelledby="checklist-title">
-          <div class="panel-heading">
-            <h2 id="checklist-title">Checklist</h2>
-            <span id="checklist-count" class="count-tag"></span>
-          </div>
-          <div id="checklist"><p class="loading">Loading your checklist…</p></div>
-        </section>
-        <section class="progress-panel" aria-labelledby="progress-title">
-          <h2 id="progress-title">Day progress</h2>
-          <div class="progress-ring">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="ring-track" cx="60" cy="60" r="51"/>
-              <circle id="ring-value" class="ring-value" cx="60" cy="60" r="51" pathLength="100" stroke-dasharray="0 100"/>
-            </svg>
-            <strong id="progress-percent">0%</strong>
-          </div>
-          <p id="progress-text">0 of 0 complete</p>
-        </section>
-      </div>
-    </div>
-
-    <section id="activity-view" class="panel activity" aria-labelledby="activity-title">
-      <div class="panel-heading activity-heading">
-        <div>
-          <h2 id="activity-title">Flow State</h2>
-          <p class="muted">Completed tasks and habits over the past year</p>
+      <section class="panel schedule-panel" aria-labelledby="schedule-title">
+        <header class="panel-heading">
+          <h2 id="schedule-title">Schedule</h2>
+          <span class="window-label" id="home-window"></span>
+        </header>
+        <div class="timetable-scroll" id="home-timetable" tabindex="0" aria-label="Upcoming seven days. Scroll horizontally to see more hours.">
+          <p class="loading">Loading schedule…</p>
         </div>
-        <p id="activity-total" class="activity-total"></p>
-      </div>
-      <div id="heatmap-scroll" class="heatmap-scroll" tabindex="0" aria-label="Scroll the activity calendar">
+        <p id="home-empty" class="panel-note" hidden>Plan your week in <a href="#builder">Schedule Builder</a>.</p>
+      </section>
+      <section class="panel habit-panel" aria-labelledby="checklist-title">
+        <header class="panel-heading">
+          <h2 id="checklist-title">Today’s Habits</h2>
+          <span class="summary-count" id="habit-count"></span>
+        </header>
+        <div id="checklist"><p class="loading">Loading habits…</p></div>
+      </section>
+    </section>
+
+    <header class="page-heading" id="activity-heading" hidden>
+      <h1>Activity</h1>
+    </header>
+    <section id="flow-panel" class="panel activity" aria-labelledby="activity-title">
+      <header class="panel-heading">
+        <h2 id="activity-title">Flow State</h2>
+        <span id="activity-total" class="summary-count"></span>
+      </header>
+      <div id="heatmap-scroll" class="heatmap-scroll" tabindex="0" aria-label="Habit completions over the last 365 days">
         <div class="heatmap">
           <div class="day-labels" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
           <div class="heatmap-body">
             <div id="heatmap-months" class="heatmap-months" aria-hidden="true"></div>
-            <div id="heatmap-grid" class="heatmap-grid" role="group" aria-label="Activity by date"></div>
+            <div id="heatmap-grid" class="heatmap-grid" role="group" aria-label="Completions by date"></div>
           </div>
         </div>
       </div>
-      <div class="heatmap-footer">
-        <p id="heatmap-detail" aria-live="polite">Select a day to see its checklist.</p>
-        <div class="heatmap-legend" aria-label="Activity scale from zero to eight or more completions">
+      <footer class="heatmap-footer">
+        <p id="heatmap-detail" aria-live="polite">Select a day to see its habit total.</p>
+        <div class="heatmap-legend" aria-label="Activity scale from zero to eight or more habits">
           <span>Less</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>More</span>
         </div>
-      </div>
+      </footer>
     </section>
 
-    <section id="items-view" hidden aria-labelledby="items-title">
-      <header class="page-heading"><div><h1 id="items-title">All items</h1><p class="muted">Manage your tasks, habits, and schedules.</p></div></header>
-      <div id="library" class="panel"><p class="loading">Loading items…</p></div>
+    <section id="builder-view" hidden aria-labelledby="builder-title">
+      <header class="page-heading">
+        <div><h1 id="builder-title">Schedule Builder</h1><p class="muted page-description">Repeats every week.</p></div>
+        <div class="page-actions">
+          <button type="button" class="button quiet" id="discard-schedule" hidden>Discard draft</button>
+          <button type="button" class="button primary" id="save-schedule" disabled>Save schedule</button>
+        </div>
+      </header>
+      <section class="panel schedule-panel" aria-label="Weekly timetable editor">
+        <header class="panel-heading builder-toolbar">
+          <button type="button" class="button secondary" id="open-hours" disabled><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span id="builder-window">Hours</span></button>
+          <p class="draft-status" id="draft-status" role="status"></p>
+          <div class="toolbar-actions">
+            <button type="button" class="button secondary" id="paste-block" disabled><svg class="icon" aria-hidden="true"><use href="#clipboard"/></svg>Paste block</button>
+            <button type="button" class="button primary" id="add-block" disabled><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Add block</button>
+          </div>
+        </header>
+        <p class="form-error builder-error" id="builder-error" role="alert" hidden></p>
+        <div class="timetable-scroll" id="builder-timetable" tabindex="0" aria-label="Edit weekly blocks. Scroll horizontally to see more hours.">
+          <p class="loading">Loading schedule…</p>
+        </div>
+        <p class="panel-note">Select a free time to add a block, or select a block to edit, copy, or duplicate it.</p>
+      </section>
+    </section>
+
+    <section id="habits-view" hidden aria-labelledby="habits-title">
+      <header class="page-heading">
+        <h1 id="habits-title">Habits</h1>
+        <button type="button" class="button primary" id="new-habit"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>New habit</button>
+      </header>
+      <div id="library" class="panel"><p class="loading">Loading habits…</p></div>
     </section>
   </main>
 
-  <dialog id="editor" aria-labelledby="editor-title">
-    <form id="item-form">
+  <dialog id="habit-editor" aria-labelledby="habit-editor-title">
+    <form id="habit-form">
       <header class="dialog-heading">
-        <h2 id="editor-title">New item</h2>
-        <button type="button" class="icon-button" id="close-editor" aria-label="Close editor"><svg class="icon"><use href="#close"/></svg></button>
+        <h2 id="habit-editor-title">New habit</h2>
+        <button type="button" class="icon-button" data-close="habit-editor" aria-label="Close habit editor"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
       </header>
-      <label class="field">Name<input id="item-name" name="title" placeholder="e.g. Morning routine" maxlength="100" required autofocus></label>
-      <fieldset>
-        <legend>Type</legend>
-        <div class="segmented">
-          <label><input type="radio" name="kind" value="task" checked><span>Task</span></label>
-          <label><input type="radio" name="kind" value="habit"><span>Habit</span></label>
-        </div>
-      </fieldset>
+      <label class="field">Name<input id="habit-name" name="title" placeholder="e.g. Drink 3 L of water" maxlength="100" required autofocus></label>
       <label class="field">Repeat
         <select id="frequency" name="frequency">
-          <option value="once">One time</option>
           <option value="daily">Every day</option>
           <option value="weekly">Selected weekdays</option>
+          <option value="once">One time</option>
         </select>
       </label>
-      <label id="date-field" class="field">Scheduled date<input type="date" id="scheduled-date" name="scheduled_date"></label>
+      <label id="date-field" class="field" hidden>Scheduled date<input type="date" id="scheduled-date" name="scheduled_date"></label>
       <fieldset id="weekday-field" hidden>
         <legend>Repeat every week on</legend>
         <div id="weekday-options" class="weekday-options"></div>
@@ -137,14 +149,77 @@
       <fieldset>
         <legend>Subtasks <span class="optional">Optional</span></legend>
         <div id="step-fields" class="step-fields"></div>
-        <button type="button" class="button secondary add-step" id="add-step"><svg class="icon"><use href="#plus"/></svg>Add subtask</button>
+        <button type="button" class="button secondary add-step" id="add-step"><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Add subtask</button>
       </fieldset>
-      <p id="editor-error" class="form-error" role="alert" hidden></p>
+      <p id="habit-error" class="form-error" role="alert" hidden></p>
       <footer class="dialog-actions">
-        <button type="button" class="button secondary" id="cancel-editor">Cancel</button>
-        <button type="submit" class="button primary" id="save-item">Save item</button>
+        <button type="button" class="button secondary" data-close="habit-editor">Cancel</button>
+        <button type="submit" class="button primary" id="save-habit">Save habit</button>
       </footer>
     </form>
+  </dialog>
+
+  <dialog id="hours-editor" aria-labelledby="hours-title">
+    <form id="hours-form">
+      <header class="dialog-heading">
+        <h2 id="hours-title">Scheduling hours</h2>
+        <button type="button" class="icon-button" data-close="hours-editor" aria-label="Close hours editor"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      </header>
+      <div class="fields-inline">
+        <label class="field">From<input id="hours-start" name="start" maxlength="5" placeholder="04:00" required autofocus></label>
+        <label class="field">Until<input id="hours-end" name="end" maxlength="5" placeholder="22:00" required></label>
+      </div>
+      <p id="hours-error" class="form-error" role="alert" hidden></p>
+      <footer class="dialog-actions">
+        <button type="button" class="button secondary" data-close="hours-editor">Cancel</button>
+        <button type="submit" class="button primary">Apply hours</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="block-editor" aria-labelledby="block-editor-title">
+    <form id="block-form">
+      <header class="dialog-heading">
+        <h2 id="block-editor-title">New block</h2>
+        <button type="button" class="icon-button" data-close="block-editor" aria-label="Close block editor"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+      </header>
+      <label class="field">Name<input id="block-name" name="title" maxlength="100" placeholder="e.g. Strength training" required autofocus></label>
+      <label class="field">Day<select id="block-day" name="day"></select></label>
+      <div class="fields-inline">
+        <label class="field">Start time<input id="block-start" name="start" maxlength="5" placeholder="06:00" required></label>
+        <label class="field">Duration (minutes)<input id="block-duration" name="duration" type="number" min="1" max="1440" step="1" required></label>
+      </div>
+      <fieldset>
+        <legend>Color</legend>
+        <div class="swatches">
+          {% for color in colors %}
+          <label class="swatch" data-color="{{ color }}">
+            <input type="radio" name="color" value="{{ color }}" aria-label="{{ color | capitalize }}"{% if loop.first %} checked{% endif %}>
+            <span title="{{ color | capitalize }}"></span>
+          </label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <p id="block-error" class="form-error" role="alert" hidden></p>
+      <div class="block-actions" id="block-actions" hidden>
+        <button type="button" class="button secondary" id="copy-block">Copy</button>
+        <button type="button" class="button secondary" id="duplicate-block">Duplicate</button>
+        <button type="button" class="button quiet danger" id="delete-block">Delete</button>
+      </div>
+      <footer class="dialog-actions">
+        <button type="button" class="button secondary" data-close="block-editor">Cancel</button>
+        <button type="submit" class="button primary">Apply block</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog id="block-detail" class="detail-dialog" aria-labelledby="block-detail-title">
+    <div class="dialog-heading">
+      <h2 id="block-detail-title"></h2>
+      <button type="button" class="icon-button" data-close="block-detail" aria-label="Close block details"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <p class="muted" id="block-detail-day"></p>
+    <p class="detail-time" id="block-detail-time"></p>
   </dialog>
 </body>
 </html>
