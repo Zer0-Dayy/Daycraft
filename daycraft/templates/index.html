@@ -54,7 +54,7 @@
           <h2 id="schedule-title">Schedule</h2>
           <span class="window-label" id="home-window"></span>
         </header>
-        <div class="timetable-scroll" id="home-timetable" tabindex="0" aria-label="Upcoming seven days. Scroll horizontally to see more hours.">
+        <div class="timetable-scroll" id="home-timetable" tabindex="0" aria-label="This week, Monday to Sunday. Scroll horizontally when needed.">
           <p class="loading">Loading schedule…</p>
         </div>
         <p id="home-empty" class="panel-note" hidden>Plan your week in <a href="#builder">Schedule Builder</a>.</p>
@@ -103,7 +103,17 @@
       </header>
       <section class="panel schedule-panel" aria-label="Weekly timetable editor">
         <header class="panel-heading builder-toolbar">
-          <button type="button" class="button secondary" id="open-hours" disabled><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span id="builder-window">Hours</span></button>
+          <div class="builder-settings">
+            <button type="button" class="button secondary" id="open-hours" disabled><svg class="icon" aria-hidden="true"><use href="#clock"/></svg><span id="builder-window">Hours</span></button>
+            <label class="zoom-control">Zoom
+              <select id="builder-zoom" disabled>
+                <option value="0">Fit</option>
+                <option value="100">100%</option>
+                <option value="150" selected>150%</option>
+                <option value="200">200%</option>
+              </select>
+            </label>
+          </div>
           <p class="draft-status" id="draft-status" role="status"></p>
           <div class="toolbar-actions">
             <button type="button" class="button secondary" id="paste-block" disabled><svg class="icon" aria-hidden="true"><use href="#clipboard"/></svg>Paste block</button>
@@ -183,7 +193,7 @@
         <h2 id="block-editor-title">New block</h2>
         <button type="button" class="icon-button" data-close="block-editor" aria-label="Close block editor"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
       </header>
-      <label class="field">Name<input id="block-name" name="title" maxlength="100" placeholder="e.g. Strength training" required autofocus></label>
+      <label class="field">Name<textarea id="block-name" name="title" rows="3" maxlength="100" placeholder="e.g. Computer Systems lecture" required autofocus></textarea></label>
       <label class="field">Day<select id="block-day" name="day"></select></label>
       <div class="fields-inline">
         <label class="field">Start time<input id="block-start" name="start" maxlength="5" placeholder="06:00" required></label>

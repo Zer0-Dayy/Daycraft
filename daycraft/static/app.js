@@ -1,5 +1,5 @@
 import { setupBuilder } from "./builder.js";
-import { clockRange, renderTimetable, showBlockDetails, upcomingDays } from "./timetable.js";
+import { clockRange, currentWeek, renderTimetable, showBlockDetails } from "./timetable.js";
 import { api, byId, element, iconButton, mondayIndex, shiftDate, shortDays, showError, utcDate, weekdays, write } from "./ui.js";
 
 const fullDate = new Intl.DateTimeFormat(undefined, {
@@ -53,7 +53,7 @@ function renderHomeSchedule() {
   const key = weeklyPlan.revision + ":" + dashboard.today;
   if (key === homeKey) return;
   homeKey = key;
-  renderTimetable(byId("home-timetable"), weeklyPlan, upcomingDays(dashboard.today), {
+  renderTimetable(byId("home-timetable"), weeklyPlan, currentWeek(dashboard.today), {
     openBlock: showBlockDetails,
   });
   byId("home-window").textContent = clockRange(weeklyPlan.start, weeklyPlan.end);
@@ -377,6 +377,7 @@ function syncView() {
   const next = { home: "home", builder: "builder", habits: "habits", activity: "activity", items: "habits" }[hash] || "home";
   if (view && next !== view) window.scrollTo(0, 0);
   view = next;
+  byId("main").dataset.view = view;
   byId("home-view").hidden = view !== "home";
   byId("builder-view").hidden = view !== "builder";
   byId("habits-view").hidden = view !== "habits";

@@ -1,8 +1,11 @@
 import { api, byId, element, showError, weekdays, write } from "./ui.js";
 import { clockRange, parseTime, renderTimetable, timeLabel } from "./timetable.js";
 
+const zoomPreference = "daycraft-builder-zoom";
+
 export function setupBuilder(onSchedule, notify) {
   const timetable = byId("builder-timetable");
+  const zoom = byId("builder-zoom");
   const form = byId("block-form");
   const dialog = byId("block-editor");
   const hoursDialog = byId("hours-editor");
@@ -15,9 +18,17 @@ export function setupBuilder(onSchedule, notify) {
   let saving = false;
   let ignoreClick = false;
 
+  try {
+    const previous = localStorage.getItem(zoomPreference);
+    if ([...zoom.options].some((option) => option.value === previous)) zoom.value = previous;
+  } catch {
+    // The default zoom still works when browser storage is blocked.
+  }
+
   function updateControls() {
     const unavailable = !draft || loading || saving;
     byId("open-hours").disabled = unavailable;
+    zoom.disabled = unavailable;
     byId("add-block").disabled = unavailable;
     byId("paste-block").disabled = unavailable || !clipboard;
     byId("save-schedule").disabled = unavailable || !dirty;
@@ -32,7 +43,7 @@ export function setupBuilder(onSchedule, notify) {
       addBlock: (day, start) => openBlock(undefined, { day, start }),
       conflict,
       dropBlock,
-    });
+    }, Number(zoom.value));
     byId("builder-window").textContent = clockRange(draft.start, draft.end);
     updateControls();
   }
@@ -164,6 +175,17 @@ export function setupBuilder(onSchedule, notify) {
 
   byId("save-schedule").addEventListener("click", saveSchedule);
   byId("discard-schedule").addEventListener("click", () => enter(true));
+  zoom.addEventListener("change", () => {
+    const widthBefore = timetable.querySelector(".timeline-track").clientWidth;
+    const anchor = widthBefore ? timetable.scrollLeft / widthBefore : 0;
+    render();
+    timetable.scrollLeft = anchor * timetable.querySelector(".timeline-track").clientWidth;
+    try {
+      localStorage.setItem(zoomPreference, zoom.value);
+    } catch {
+      // The zoom still applies for the current page.
+    }
+  });
   byId("add-block").addEventListener("click", () => openBlock());
   byId("paste-block").addEventListener("click", () => openBlock(undefined, {
     ...clipboard,

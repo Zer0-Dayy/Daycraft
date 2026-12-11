@@ -3,6 +3,7 @@ import { byId, element, mondayIndex, shiftDate, shortDays, utcDate, weekdays } f
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 const minutesInHour = 60;
 const snapMinutes = 15;
+const timetableObservers = new WeakMap();
 
 export function timeLabel(minutes) {
   const hours = String(Math.floor(minutes / minutesInHour)).padStart(2, "0");
@@ -27,10 +28,11 @@ export function blockRange(block) {
   return clockRange(block.start, block.start + block.duration);
 }
 
-export function upcomingDays(today) {
-  return Array.from({ length: 7 }, (_, offset) => {
-    const date = shiftDate(today, offset);
-    return { date, weekday: mondayIndex(date), today: offset === 0 };
+export function currentWeek(today) {
+  const monday = shiftDate(today, -mondayIndex(today));
+  return Array.from({ length: 7 }, (_, weekday) => {
+    const date = shiftDate(monday, weekday);
+    return { date, weekday, today: date === today };
   });
 }
 
@@ -78,22 +80,36 @@ function ticks(schedule) {
   return marks;
 }
 
-export function renderTimetable(host, schedule, days, handlers) {
+function fitTimeLabels(labels, marks, minutes, width) {
+  for (const label of labels) label.hidden = false;
+  const bounds = labels.map((label) => label.getBoundingClientRect());
+  const labelWidth = Math.max(...bounds.map((label) => label.width));
+  const hourWidth = width * minutesInHour / minutes;
+  const stride = [1, 2, 3, 4, 6, 12].find((hours) => hours * hourWidth >= labelWidth + 8) ?? 24;
+  for (let index = 1; index < bounds.length - 1; index++) {
+    labels[index].hidden = marks[index] % (stride * minutesInHour) !== 0 ||
+      bounds[index].left < bounds[0].right + 4 ||
+      bounds[index].right > bounds.at(-1).left - 4;
+  }
+}
+
+export function renderTimetable(host, schedule, days, handlers, zoom = 100) {
   const sheet = element("div", "timetable-sheet");
+  const minutes = schedule.end - schedule.start;
   sheet.classList.toggle("editor-timeline", Boolean(handlers.addBlock));
-  sheet.style.setProperty("--track-width", Math.max(180, schedule.end - schedule.start) + "px");
+  sheet.classList.toggle("fit-timetable", zoom === 0);
+  sheet.style.setProperty("--track-width", Math.max(180, minutes * zoom / 100) + "px");
 
   const clock = element("div", "timeline-track");
   const marks = ticks(schedule);
-  for (const mark of marks) {
-    const atEnd = mark === schedule.end;
-    const atStart = mark === schedule.start;
-    if (!atStart && !atEnd && (mark - schedule.start < 55 || schedule.end - mark < 55)) continue;
-    const edge = atStart ? " start" : atEnd ? " end" : "";
+  const labels = marks.map((mark) => {
+    const edge = mark === schedule.start ? " start" : mark === schedule.end ? " end" : "";
     const label = element("span", "timeline-label" + edge, timeLabel(mark));
     label.style.left = offsetMinutes(mark, schedule) + "%";
     clock.append(label);
-  }
+    return label;
+  });
+  const cards = [];
   sheet.append(element("div", "timeline-row timeline-ruler", element("div", "day-cell ruler-day", "Day"), clock));
 
   for (const day of days) {
@@ -112,7 +128,11 @@ export function renderTimetable(host, schedule, days, handlers) {
       track.append(line);
     }
     const blocks = schedule.blocks.filter((block) => block.day === weekday).sort((a, b) => a.start - b.start);
-    for (const block of blocks) track.append(makeBlock(block, schedule, day, handlers));
+    for (const block of blocks) {
+      const card = makeBlock(block, schedule, day, handlers);
+      cards.push({ card, duration: block.duration });
+      track.append(card);
+    }
     if (handlers.addBlock) {
       track.addEventListener("click", (event) => {
         const rect = track.getBoundingClientRect();
@@ -125,7 +145,18 @@ export function renderTimetable(host, schedule, days, handlers) {
     if (day.today) row.dataset.today = "true";
     sheet.append(row);
   }
+  timetableObservers.get(host)?.disconnect();
   host.replaceChildren(sheet);
+  const observer = new ResizeObserver(([entry]) => {
+    const width = entry.contentRect.width;
+    if (!width) return;
+    fitTimeLabels(labels, marks, minutes, width);
+    for (const { card, duration } of cards) {
+      card.classList.toggle("tight", width * duration / minutes < 28);
+    }
+  });
+  observer.observe(clock);
+  timetableObservers.set(host, observer);
 }
 
 function addDragHandler(button, block, schedule, time, handlers) {
