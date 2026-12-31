@@ -1,3 +1,5 @@
+import { hexColor } from "./colors.js";
+import { place } from "./planner.js";
 import { byId, element, mondayIndex, shiftDate, shortDays, utcDate, weekdays } from "./ui.js";
 
 const shortDate = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
@@ -51,6 +53,7 @@ function makeBlock(block, schedule, day, handlers) {
   const button = element("button", "time-block", name, time);
   button.type = "button";
   button.dataset.color = block.color;
+  button.style.setProperty("--block-color", hexColor(block.color));
   button.classList.toggle("tight", block.duration < 16);
   button.title = block.title + " · " + blockRange(block);
   button.setAttribute("aria-label", block.title + ", " + weekdays[day.weekday] + ", " + blockRange(block));
@@ -66,7 +69,7 @@ function makeBlock(block, schedule, day, handlers) {
       handle.dataset.resize = side;
       button.append(handle);
     }
-    addDragHandler(button, block, schedule, time, handlers);
+    button.addEventListener("contextmenu", (event) => event.preventDefault());
   }
   return button;
 }
@@ -109,7 +112,7 @@ export function renderTimetable(host, schedule, days, handlers, zoom = 100) {
     clock.append(label);
     return label;
   });
-  const cards = [];
+  const cards = new Map();
   sheet.append(element("div", "timeline-row timeline-ruler", element("div", "day-cell ruler-day", "Day"), clock));
 
   for (const day of days) {
@@ -130,7 +133,7 @@ export function renderTimetable(host, schedule, days, handlers, zoom = 100) {
     const blocks = schedule.blocks.filter((block) => block.day === weekday).sort((a, b) => a.start - b.start);
     for (const block of blocks) {
       const card = makeBlock(block, schedule, day, handlers);
-      cards.push({ card, duration: block.duration });
+      cards.set(block, card);
       track.append(card);
     }
     if (handlers.addBlock) {
@@ -145,13 +148,16 @@ export function renderTimetable(host, schedule, days, handlers, zoom = 100) {
     if (day.today) row.dataset.today = "true";
     sheet.append(row);
   }
+  if (handlers.dropBlock) {
+    for (const [block, button] of cards) addDragHandler(button, block, schedule, cards, handlers);
+  }
   timetableObservers.get(host)?.disconnect();
   host.replaceChildren(sheet);
   const observer = new ResizeObserver(([entry]) => {
     const width = entry.contentRect.width;
     if (!width) return;
     fitTimeLabels(labels, marks, minutes, width);
-    for (const { card, duration } of cards) {
+    for (const [{ duration }, card] of cards) {
       card.classList.toggle("tight", width * duration / minutes < 28);
     }
   });
@@ -159,19 +165,67 @@ export function renderTimetable(host, schedule, days, handlers, zoom = 100) {
   timetableObservers.set(host, observer);
 }
 
-function addDragHandler(button, block, schedule, time, handlers) {
+function addDragHandler(button, block, schedule, cards, handlers) {
   button.addEventListener("pointerdown", (event) => {
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    if (event.pointerType !== "mouse" || ![0, 2].includes(event.button)) return;
+    const copy = event.button === 2;
     const track = button.parentElement;
     const rect = track.getBoundingClientRect();
     const tracks = [...track.closest(".timetable-sheet").querySelectorAll(".timeline-track[data-day]")];
-    const edge = event.target.dataset.resize;
+    const edge = !copy && event.target.dataset.resize;
     const listener = new AbortController();
     const pointerId = event.pointerId;
     const downX = event.clientX;
     const downY = event.clientY;
     let candidate = block;
     let moved = false;
+
+    const ghosts = [];
+    const hidden = [];
+    const label = element("span", "drag-label");
+
+    function clearPreview() {
+      for (const ghost of ghosts) ghost.remove();
+      for (const card of hidden) card.style.visibility = "";
+      hidden.length = ghosts.length = 0;
+      label.remove();
+    }
+
+    function hide(card) {
+      card.style.visibility = "hidden";
+      hidden.push(card);
+    }
+
+    function ghost(source, value, active) {
+      const card = source.cloneNode(true);
+      card.style.visibility = "";
+      card.tabIndex = -1;
+      card.setAttribute("aria-hidden", "true");
+      card.classList.add("preview");
+      card.classList.toggle("dragging", active);
+      card.classList.toggle("tight", value.duration * rect.width / (schedule.end - schedule.start) < 28);
+      card.querySelector(".block-time").textContent = blockRange(value);
+      positionBlock(card, value, schedule);
+      tracks[value.day].append(card);
+      ghosts.push(card);
+    }
+
+    function preview(move) {
+      clearPreview();
+      const { changed, removed } = place(schedule.blocks, candidate, copy ? undefined : block);
+      if (!copy) hide(button);
+      for (const [old, pieces] of changed) {
+        const card = cards.get(old);
+        hide(card);
+        for (const piece of pieces) ghost(card, piece, false);
+      }
+      ghost(button, candidate, true);
+      label.textContent = (copy ? "Copy · " : "") + weekdays[candidate.day] + " · " + blockRange(candidate)
+        + (removed.length ? " · Replaces " + removed.length : "");
+      document.body.append(label);
+      label.style.left = Math.max(4, Math.min(move.clientX + 12, innerWidth - label.offsetWidth - 6)) + "px";
+      label.style.top = Math.max(4, move.clientY - 44) + "px";
+    }
 
     button.setPointerCapture(pointerId);
     button.addEventListener("pointermove", (move) => {
@@ -182,7 +236,7 @@ function addDragHandler(button, block, schedule, time, handlers) {
       moved = true;
       const delta = Math.round(dx * (schedule.end - schedule.start) / rect.width / snapMinutes) * snapMinutes;
       candidate = { ...block };
-      let shiftY = 0;
+
       if (edge === "left") {
         const end = block.start + block.duration;
         candidate.start = Math.max(schedule.start, Math.min(end - 1, block.start + delta));
@@ -196,25 +250,29 @@ function addDragHandler(button, block, schedule, time, handlers) {
           return move.clientY >= bounds.top && move.clientY < bounds.bottom;
         }) || track;
         candidate.day = Number(destination.dataset.day);
-        shiftY = destination.getBoundingClientRect().top - rect.top;
       }
-      button.classList.add("dragging");
-      button.classList.toggle("drag-conflict", Boolean(handlers.conflict(candidate, block)));
-      button.style.transform = "translateY(" + shiftY + "px)";
-      positionBlock(button, candidate, schedule);
-      time.textContent = blockRange(candidate);
+      preview(move);
     }, { signal: listener.signal });
 
     function finish(up) {
-      if (up.pointerId !== pointerId) return;
+      if (up.pointerId != null && up.pointerId !== pointerId) return;
       listener.abort();
-      if (!moved) return;
-      button.style.transform = "";
-      button.classList.remove("dragging", "drag-conflict");
-      positionBlock(button, block, schedule);
-      time.textContent = blockRange(block);
-      if (up.type === "pointerup") handlers.dropBlock(candidate, block);
+      clearPreview();
+      if (button.hasPointerCapture(pointerId)) button.releasePointerCapture(pointerId);
+      if (moved && up.type === "pointerup") handlers.dropBlock(candidate, block, copy);
+      else if (up.type === "keydown" && !copy) {
+        // Cancel the synthetic click that may follow a cancelled left drag.
+        const stop = (click) => { click.stopImmediatePropagation(); };
+        button.addEventListener("click", stop, { capture: true, once: true });
+        window.addEventListener("pointerup", () => {
+          setTimeout(() => button.removeEventListener("click", stop, true), 0);
+        }, { once: true });
+      }
     }
+    window.addEventListener("keydown", (key) => {
+      if (key.key === "Escape" || key.ctrlKey || key.metaKey) finish(key);
+    }, { signal: listener.signal });
+    window.addEventListener("blur", finish, { signal: listener.signal });
     button.addEventListener("pointerup", finish, { signal: listener.signal });
     button.addEventListener("pointercancel", finish, { signal: listener.signal });
     button.addEventListener("lostpointercapture", finish, { signal: listener.signal });

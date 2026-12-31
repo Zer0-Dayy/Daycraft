@@ -1,7 +1,7 @@
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import date
+from datetime import date, timedelta
 
 
 SCHEMA = """
@@ -28,6 +28,11 @@ CREATE TABLE IF NOT EXISTS occurrences (
 
 CREATE INDEX IF NOT EXISTS occurrences_by_day ON occurrences (day);
 CREATE INDEX IF NOT EXISTS activity_by_day ON occurrences (day) WHERE completed = 1;
+
+CREATE TABLE IF NOT EXISTS schedule_palette (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    colors TEXT NOT NULL
+);
 
 CREATE TABLE IF NOT EXISTS weekly_schedule (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -117,6 +122,47 @@ def day_items(db, day):
             "steps_checked": json.loads(row["steps_checked"]),
         }
     return list(items.values())
+
+
+def daily_progress(db, first_day, last_day):
+    """Reconstruct due units in batches, using the same snapshot precedence as day_items."""
+    active = definitions_on(db, first_day.isoformat())
+    changes = db.execute(
+        """SELECT item_id, effective_date, definition, archived FROM item_versions
+           WHERE effective_date > ? AND effective_date <= ? ORDER BY effective_date""",
+        (first_day.isoformat(), last_day.isoformat()),
+    )
+    records = db.execute(
+        """SELECT day, item_id, completed, json_array_length(snapshot, '$.steps') AS steps,
+                  json_array_length(steps_checked) AS checked
+           FROM occurrences WHERE day BETWEEN ? AND ? AND json_extract(snapshot, '$.kind') = 'habit'
+           ORDER BY day""",
+        (first_day.isoformat(), last_day.isoformat()),
+    )
+    change = next(changes, None)
+    record = next(records, None)
+    progress = {}
+    day = first_day
+    while day <= last_day:
+        key = day.isoformat()
+        while change and change["effective_date"] == key:
+            definition = json.loads(change["definition"])
+            if change["archived"] or definition["kind"] != "habit":
+                active.pop(change["item_id"], None)
+            else:
+                active[change["item_id"]] = definition
+            change = next(changes, None)
+
+        due = {item_id: len(item["steps"]) or 1 for item_id, item in active.items() if is_due(item, day)}
+        done = 0
+        while record and record["day"] == key:
+            due[record["item_id"]] = record["steps"] or 1
+            done += record["checked"] if record["steps"] else record["completed"]
+            record = next(records, None)
+        if due:
+            progress[key] = {"done": done, "total": sum(due.values())}
+        day += timedelta(days=1)
+    return progress
 
 
 def activity_counts(db, first_day, last_day):

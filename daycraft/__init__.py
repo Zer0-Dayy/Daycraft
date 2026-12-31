@@ -118,12 +118,14 @@ def create_app(config=None):
                 "date": selected_day.isoformat(),
                 "timezone": timezone.key,
                 "items": storage.day_items(db, selected_day.isoformat()),
+                "progress": storage.daily_progress(db, first_day, current_day),
                 "activity": storage.activity_counts(db, first_day.isoformat(), current_day.isoformat()),
             }
 
     @app.get("/api/schedule")
     def get_schedule():
         with storage.connect(database) as db:
+            db.execute("BEGIN")
             return schedule.load_schedule(db)
 
     @app.put("/api/schedule")
@@ -136,8 +138,11 @@ def create_app(config=None):
         updated = schedule.read_schedule(body)
         with storage.connect(database) as db:
             db.execute("BEGIN IMMEDIATE")
-            if schedule.load_schedule(db)["revision"] != revision:
+            current = schedule.load_schedule(db)
+            if current["revision"] != revision:
                 return {"error": "The schedule changed in another tab. Discard this draft to load the latest version."}, 409
+            if "palette" not in body:
+                updated["palette"] = current["palette"]
             schedule.save_schedule(db, updated, revision + 1)
         return {**updated, "revision": revision + 1}
 

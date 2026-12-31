@@ -1,5 +1,7 @@
 import { setupBuilder } from "./builder.js";
-import { clockRange, currentWeek, renderTimetable, showBlockDetails } from "./timetable.js";
+import { flowStats, upcoming } from "./planner.js";
+import { downloadPdf } from "./pdf.js";
+import { blockRange, clockRange, currentWeek, renderTimetable, showBlockDetails } from "./timetable.js";
 import { api, byId, element, iconButton, mondayIndex, shiftDate, shortDays, showError, utcDate, weekdays, write } from "./ui.js";
 
 const fullDate = new Intl.DateTimeFormat(undefined, {
@@ -27,6 +29,7 @@ function notify(message, error = false) {
   const notice = byId("notice");
   clearTimeout(noticeTimeout);
   notice.dataset.error = String(error);
+  notice.classList.toggle("earned", message === "✦ Perfect Day");
   notice.textContent = message;
   notice.hidden = !message;
   if (message) noticeTimeout = setTimeout(() => notify(""), error ? 10000 : 4500);
@@ -59,6 +62,44 @@ function renderHomeSchedule() {
   byId("home-window").textContent = clockRange(weeklyPlan.start, weeklyPlan.end);
   byId("home-window").title = "Tracker timezone " + dashboard.timezone;
   byId("home-empty").hidden = weeklyPlan.blocks.length > 0;
+  byId("home-pdf").disabled = false;
+  renderLive();
+}
+
+byId("home-pdf").addEventListener("click", () => downloadPdf(weeklyPlan, notify));
+
+function duration(minutes) {
+  return [minutes >= 1440 && Math.floor(minutes / 1440) + "d",
+    minutes % 1440 >= 60 && Math.floor(minutes % 1440 / 60) + "h",
+    minutes % 60 && (minutes % 60) + " min"].filter(Boolean).join(" ");
+}
+
+function renderLive() {
+  if (!dashboard || !weeklyPlan) return;
+  const { blocks, start, end } = weeklyPlan;
+  byId("live-strip").hidden = !blocks.length;
+  if (!blocks.length) return;
+  const clock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: dashboard.timezone, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+  });
+  const [hour, minute] = clock.format(new Date()).split(":").map(Number);
+  const now = hour * 60 + minute;
+  const day = mondayIndex(dashboard.today);
+  const { current, next, wait } = upcoming(blocks, day, now);
+  byId("now-title").textContent = current?.title ?? "Free time";
+  byId("now-time").textContent = current
+    ? blockRange(current) + " · " + duration(current.start + current.duration - now) + " left"
+    : duration(wait) + " available";
+  byId("next-title").textContent = next.title;
+  const label = day === next.day ? "Next " : "";
+  byId("next-time").textContent = (wait + now >= 1440 ? label + weekdays[next.day] + " · " : "") + blockRange(next);
+  const track = byId("home-timetable").querySelector('[data-today] .timeline-track');
+  track.querySelector(".now-line")?.remove();
+  if (now >= start && now < end) {
+    const line = element("span", "now-line");
+    line.style.left = (now - start) * 100 / (end - start) + "%";
+    track.append(line);
+  }
 }
 
 async function loadDashboard() {
@@ -81,8 +122,7 @@ async function loadDashboard() {
 
 function renderChecklist() {
   const habits = dashboard.items;
-  const completed = habits.filter((habit) => habit.completed).length;
-  byId("habit-count").textContent = habits.length ? completed + " / " + habits.length + " complete" : "";
+  byId("habit-count").textContent = habits.length ? progressLabel(dashboard.progress[dashboard.today]) : "";
   const checklist = byId("checklist");
   const focus = document.activeElement?.id;
   if (!habits.length) {
@@ -131,33 +171,55 @@ async function toggleHabit(box, habit, day, step) {
   const id = box.id;
   const hadFocus = document.activeElement === box;
   const completed = box.checked;
+  const previously = dashboard.progress[day];
+  let changed = false;
   const checks = () => byId("checklist").querySelectorAll('input[type="checkbox"]');
   for (const input of checks()) input.disabled = true;
   try {
     const body = { completed, revision: habit.revision };
     if (step !== null) body.step = step;
     await write("/api/days/" + day + "/items/" + habit.id, "PUT", body);
+    changed = true;
     notify("");
   } catch (error) {
     syncCheckbox(box, habit, step);
     notify(error.message, true);
   } finally {
     await loadDashboard();
+    const updated = dashboard.progress[day];
+    if (changed && completed && day === dashboard.today && previously.done < previously.total &&
+        updated && updated.done === updated.total) {
+      byId("heatmap-grid").querySelector('[data-activity-date="' + day + '"]')?.classList.add("celebrate");
+      notify("✦ Perfect Day");
+    }
     checking = false;
     for (const input of checks()) input.disabled = false;
     if (hadFocus && document.activeElement === document.body) byId(id)?.focus({ preventScroll: true });
   }
 }
 
-function activityLevel(count) {
-  if (count >= 8) return 4;
-  if (count >= 5) return 3;
-  if (count >= 3) return 2;
-  return count > 0 ? 1 : 0;
+function percentage({ done, total }) {
+  if (done === total) return "100%";
+  const percent = Math.round(100 * done / total);
+  if (percent === 100) return ">99%";
+  if (done && !percent) return "<1%";
+  return percent + "%";
 }
 
-function countLabel(count) {
-  return count + (count === 1 ? " habit completed" : " habits completed");
+function progressLabel(day) {
+  return day ? day.done + "/" + day.total + " · " + percentage(day) : "Nothing due";
+}
+
+function paintSquare(button, day) {
+  if (!day) button.classList.add("rest");
+  else if (day.done === day.total) button.classList.add("perfect");
+  else if (!day.done) button.dataset.level = "0";
+  else {
+    const level = 3 * day.done / day.total;
+    const low = Math.floor(level) + 1;
+    button.style.backgroundColor = "color-mix(in srgb, var(--level-" + low + "), var(--level-" +
+      (low + 1) + ") " + ((level % 1) * 100) + "%)";
+  }
 }
 
 function scrollHeatmap() {
@@ -169,15 +231,18 @@ function updateSelectedSquare(date) {
   const grid = byId("heatmap-grid");
   grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
   grid.querySelector('[data-activity-date="' + date + '"]')?.setAttribute("aria-pressed", "true");
-  byId("heatmap-detail").textContent = fullDate.format(utcDate(date)) + " · " + countLabel(dashboard.activity[date] || 0);
+  byId("heatmap-detail").textContent = fullDate.format(utcDate(date)) + " · " + progressLabel(dashboard.progress[date]);
 }
 
 function renderHeatmap() {
-  const { today, activity } = dashboard;
+  const { today, progress } = dashboard;
   const grid = byId("heatmap-grid");
-  const nextKey = today + JSON.stringify(activity);
-  const total = Object.values(activity).reduce((sum, count) => sum + count, 0);
-  byId("activity-total").textContent = countLabel(total);
+  const nextKey = today + JSON.stringify(progress);
+  const stats = flowStats(progress, today);
+  byId("activity-total").textContent = stats.total ? percentage(stats) + " · 365 days" : "Last 365 days";
+  byId("perfect-days").textContent = stats.perfect;
+  byId("current-streak").textContent = stats.current;
+  byId("best-streak").textContent = stats.best;
   const first = shiftDate(today, -364);
   if (heatmapDate < first) heatmapDate = today;
   if (nextKey !== heatmapKey) {
@@ -203,10 +268,9 @@ function renderHeatmap() {
         }
         const button = element("button");
         button.type = "button";
-        const count = activity[day] || 0;
+        paintSquare(button, progress[day]);
         button.dataset.activityDate = day;
-        button.dataset.level = String(activityLevel(count));
-        button.title = fullDate.format(utcDate(day)) + " · " + countLabel(count);
+        button.title = fullDate.format(utcDate(day)) + " · " + progressLabel(progress[day]);
         button.setAttribute("aria-label", button.title);
         button.setAttribute("aria-pressed", "false");
         button.tabIndex = day === heatmapCursor ? 0 : -1;
@@ -389,7 +453,7 @@ function syncView() {
   }
   if (view === "habits") loadLibrary();
   if (view === "builder") builder.enter();
-  if (view === "home") loadSchedule();
+  if (view === "home") { loadSchedule(); renderLive(); }
   if ((view === "home" || view === "activity") && keepHeatmapAtEnd) scrollHeatmap();
 }
 
@@ -454,15 +518,24 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && !checking && !savingHabit) {
     loadDashboard();
     if (view === "habits") loadLibrary();
-    if (view === "home") loadSchedule();
+    if (view === "home") { loadSchedule(); renderLive(); }
   }
 });
 setInterval(() => {
   if (!document.hidden && !checking && !savingHabit) {
     loadDashboard();
-    if (view === "home") loadSchedule();
+    if (view === "home") { loadSchedule(); renderLive(); }
   }
 }, 30000);
+function minuteTick() {
+  if (!document.hidden && dashboard) {
+    const localDate = new Intl.DateTimeFormat("sv-SE", { timeZone: dashboard.timezone }).format(new Date());
+    if (localDate !== dashboard.today && !checking && !savingHabit) loadDashboard();
+    else if (view === "home") renderLive();
+  }
+  setTimeout(minuteTick, 60000 - Date.now() % 60000);
+}
+minuteTick();
 setThemeControl();
 syncView();
 loadDashboard();

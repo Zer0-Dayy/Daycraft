@@ -20,16 +20,30 @@ class ScheduleTest(unittest.TestCase):
 
     def test_defaults_and_persistence_across_app_instances(self):
         self.assertEqual(self.client.get("/api/schedule").json,
-                         {"start": 240, "end": 1320, "revision": 0, "blocks": []})
+                         {"start": 240, "end": 1320, "revision": 0, "blocks": [], "palette": []})
         monday = self.block()
         friday = self.block(day=4, color="sky")
         response = self.save(start=270, end=1350, blocks=[friday, monday])
         self.assertEqual(response.status_code, 200)
         self.client = create_app(self.config).test_client()
         self.assertEqual(self.client.get("/api/schedule").json,
-                         {"start": 270, "end": 1350, "revision": 1, "blocks": [monday, friday]})
+                         {"start": 270, "end": 1350, "revision": 1, "blocks": [monday, friday], "palette": []})
         self.assertEqual(self.client.get("/api/dashboard").json["activity"], {})
         self.assertEqual(self.client.get("/api/items").json["items"], [])
+
+    def test_palette_and_custom_blocks_save_atomically(self):
+        block = self.block(color="#12aBcD")
+        saved = self.save(palette=["#12abcd", "#12ABCD"], blocks=[block]).json
+        self.assertEqual(saved["palette"], ["#12abcd"])
+        self.assertEqual(saved["blocks"][0]["color"], "#12abcd")
+        self.assertEqual(self.save(palette=[]).status_code, 409)
+        self.client = create_app(self.config).test_client()
+        self.assertEqual(self.client.get("/api/schedule").json, saved)
+        self.assertEqual(self.save(revision=1, blocks=[block]).json["palette"], saved["palette"])
+        self.assertEqual(self.save(revision=2, blocks=[block], palette=[]).json["blocks"], saved["blocks"])
+        for invalid in ("#abc", "#eeffgg", "#ffffff00", "blue", 42, None):
+            self.assertEqual(self.save(revision=3, palette=[invalid]).status_code, 400)
+        self.assertEqual(self.save(revision=3, blocks=[self.block(color="orchid")]).status_code, 200)
 
     def test_overlaps_and_window_validation(self):
         first = self.block()

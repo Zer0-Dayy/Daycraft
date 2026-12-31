@@ -48,8 +48,13 @@
     <section id="home-view" aria-labelledby="home-title">
       <header class="page-heading">
         <div><p class="eyebrow" id="home-date"></p><h1 id="home-title">Home</h1></div>
+        <button type="button" class="button secondary" id="home-pdf" disabled>Download PDF</button>
       </header>
       <section class="panel schedule-panel" aria-labelledby="schedule-title">
+        <div class="live-strip" id="live-strip" hidden>
+          <div><span>Now</span><strong id="now-title"></strong><small id="now-time"></small></div>
+          <div><span>Next</span><strong id="next-title"></strong><small id="next-time"></small></div>
+        </div>
         <header class="panel-heading">
           <h2 id="schedule-title">Schedule</h2>
           <span class="window-label" id="home-window"></span>
@@ -76,7 +81,12 @@
         <h2 id="activity-title">Flow State</h2>
         <span id="activity-total" class="summary-count"></span>
       </header>
-      <div id="heatmap-scroll" class="heatmap-scroll" tabindex="0" aria-label="Habit completions over the last 365 days">
+      <div class="flow-stats">
+        <div><span>Perfect days</span><strong id="perfect-days"></strong></div>
+        <div><span>Current streak</span><strong id="current-streak"></strong></div>
+        <div><span>Best streak</span><strong id="best-streak"></strong></div>
+      </div>
+      <div id="heatmap-scroll" class="heatmap-scroll" tabindex="0" aria-label="Checklist progress over the last 365 days">
         <div class="heatmap">
           <div class="day-labels" aria-hidden="true"><span>Mon</span><span>Wed</span><span>Fri</span></div>
           <div class="heatmap-body">
@@ -86,9 +96,9 @@
         </div>
       </div>
       <footer class="heatmap-footer">
-        <p id="heatmap-detail" aria-live="polite">Select a day to see its habit total.</p>
-        <div class="heatmap-legend" aria-label="Activity scale from zero to eight or more habits">
-          <span>Less</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i data-level="4"></i><span>More</span>
+        <p id="heatmap-detail" aria-live="polite">Select a day to see its progress.</p>
+        <div class="heatmap-legend" aria-label="White means nothing due. Gray to glowing green means zero to 100% complete.">
+          <i class="rest"></i><span>Off</span><span>0%</span><i data-level="0"></i><i data-level="1"></i><i data-level="2"></i><i data-level="3"></i><i class="perfect"></i><span>100%</span>
         </div>
       </footer>
     </section>
@@ -97,6 +107,7 @@
       <header class="page-heading">
         <div><h1 id="builder-title">Schedule Builder</h1><p class="muted page-description">Repeats every week.</p></div>
         <div class="page-actions">
+          <button type="button" class="button secondary" id="builder-pdf" disabled>Download PDF</button>
           <button type="button" class="button quiet" id="discard-schedule" hidden>Discard draft</button>
           <button type="button" class="button primary" id="save-schedule" disabled>Save schedule</button>
         </div>
@@ -116,6 +127,8 @@
           </div>
           <p class="draft-status" id="draft-status" role="status"></p>
           <div class="toolbar-actions">
+            <button type="button" class="button quiet" id="undo" disabled>Undo</button>
+            <button type="button" class="button quiet" id="redo" disabled>Redo</button>
             <button type="button" class="button secondary" id="paste-block" disabled><svg class="icon" aria-hidden="true"><use href="#clipboard"/></svg>Paste block</button>
             <button type="button" class="button primary" id="add-block" disabled><svg class="icon" aria-hidden="true"><use href="#plus"/></svg>Add block</button>
           </div>
@@ -124,7 +137,7 @@
         <div class="timetable-scroll" id="builder-timetable" tabindex="0" aria-label="Edit weekly blocks. Scroll horizontally to see more hours.">
           <p class="loading">Loading schedule…</p>
         </div>
-        <p class="panel-note">Select a free time to add a block, or select a block to edit, copy, or duplicate it.</p>
+        <p class="panel-note">Select a block to edit or a free time to add. Drag to move, right-drag to copy. Overlaps trim existing blocks.</p>
       </section>
     </section>
 
@@ -201,13 +214,20 @@
       </div>
       <fieldset>
         <legend>Color</legend>
-        <div class="swatches">
+        <div class="swatches" id="presets">
           {% for color in colors %}
-          <label class="swatch" data-color="{{ color }}">
+          <label class="swatch" data-color="{{ color }}" data-hex="{{ colors[color] }}">
             <input type="radio" name="color" value="{{ color }}" aria-label="{{ color | capitalize }}"{% if loop.first %} checked{% endif %}>
             <span title="{{ color | capitalize }}"></span>
           </label>
           {% endfor %}
+        </div>
+        <div class="swatches" id="custom-swatches"></div>
+        <div class="custom-row">
+          <input type="color" id="picker" value="#37cd93" aria-label="Pick a custom color">
+          <input id="hex" value="#37cd93" maxlength="7" aria-label="Hex color" spellcheck="false">
+          <button type="button" id="add-color" class="button secondary">Add color</button>
+          <button type="button" id="remove-color" class="button quiet danger" hidden>Remove</button>
         </div>
       </fieldset>
       <p id="block-error" class="form-error" role="alert" hidden></p>

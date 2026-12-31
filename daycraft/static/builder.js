@@ -1,5 +1,8 @@
 import { api, byId, element, showError, weekdays, write } from "./ui.js";
-import { clockRange, parseTime, renderTimetable, timeLabel } from "./timetable.js";
+import { setupPalette } from "./colors.js";
+import { downloadPdf } from "./pdf.js";
+import { place } from "./planner.js";
+import { blockRange, clockRange, parseTime, renderTimetable, timeLabel } from "./timetable.js";
 
 const zoomPreference = "daycraft-builder-zoom";
 
@@ -13,7 +16,11 @@ export function setupBuilder(onSchedule, notify) {
   let draft;
   let clipboard;
   let activeBlock;
+  const past = [];
+  const future = [];
+  let saved;
   let dirty = false;
+  const renderPalette = setupPalette(form, (palette) => changeDraft({ palette }));
   let loading = false;
   let saving = false;
   let ignoreClick = false;
@@ -29,6 +36,9 @@ export function setupBuilder(onSchedule, notify) {
     const unavailable = !draft || loading || saving;
     byId("open-hours").disabled = unavailable;
     zoom.disabled = unavailable;
+    byId("builder-pdf").disabled = unavailable;
+    byId("undo").disabled = unavailable || !past.length;
+    byId("redo").disabled = unavailable || !future.length;
     byId("add-block").disabled = unavailable;
     byId("paste-block").disabled = unavailable || !clipboard;
     byId("save-schedule").disabled = unavailable || !dirty;
@@ -41,16 +51,36 @@ export function setupBuilder(onSchedule, notify) {
     renderTimetable(timetable, draft, days, {
       openBlock: (block) => openBlock(block, block),
       addBlock: (day, start) => openBlock(undefined, { day, start }),
-      conflict,
       dropBlock,
     }, Number(zoom.value));
     byId("builder-window").textContent = clockRange(draft.start, draft.end);
     updateControls();
   }
 
-  function changeDraft() {
+  function changeDraft(fields) {
+    past.push(draft);
+    if (past.length > 50) past.shift();
+    future.length = 0;
+    draft = { ...draft, ...fields };
     dirty = true;
     showError("builder-error");
+    render();
+  }
+
+  function restore(from, to) {
+    if (loading || saving || !from.length) return;
+    to.push(draft);
+    draft = from.pop();
+    dirty = draft !== saved;
+    showError("builder-error");
+    render();
+  }
+
+  function reset(schedule) {
+    draft = saved = schedule;
+    dirty = false;
+    past.length = future.length = 0;
+    onSchedule(schedule);
     render();
   }
 
@@ -60,12 +90,7 @@ export function setupBuilder(onSchedule, notify) {
     updateControls();
     showError("builder-error");
     try {
-      draft = await api("/api/schedule");
-      onSchedule(draft);
-      // Work on a separate copy from the schedule Home displays.
-      draft = structuredClone(draft);
-      dirty = false;
-      render();
+      reset(await api("/api/schedule"));
     } catch (error) {
       showError("builder-error", error.message);
     } finally {
@@ -74,27 +99,22 @@ export function setupBuilder(onSchedule, notify) {
     }
   }
 
-  function conflict(candidate, original) {
-    if (candidate.start < draft.start || candidate.start + candidate.duration > draft.end) {
-      return "This block falls outside " + clockRange(draft.start, draft.end) + ".";
+  function insert(candidate, original) {
+    const { blocks, removed } = place(draft.blocks, candidate, original);
+    if (removed.length) {
+      const names = removed.map((block) => block.title + " · " + blockRange(block)).join("\n");
+      if (!window.confirm("Replace these fully covered blocks?\n\n" + names)) return false;
     }
-    const other = draft.blocks.find((block) => block !== original && block.day === candidate.day &&
-      block.start < candidate.start + candidate.duration && candidate.start < block.start + block.duration);
-    return other ? "This time overlaps with “" + other.title + "”." : "";
+    changeDraft({ blocks });
+    return true;
   }
 
-  function dropBlock(candidate, original) {
+  function dropBlock(candidate, source, copy) {
     ignoreClick = true;
     setTimeout(() => { ignoreClick = false; }, 160);
-    if (saving || loading) return;
-    const message = conflict(candidate, original);
-    if (message) {
-      showError("builder-error", message);
-      return;
-    }
-    if (candidate.start === original.start && candidate.day === original.day && candidate.duration === original.duration) return;
-    draft.blocks[draft.blocks.indexOf(original)] = candidate;
-    changeDraft();
+    if (saving || loading || !draft.blocks.includes(source)) return;
+    if (candidate.start === source.start && candidate.day === source.day && candidate.duration === source.duration) return;
+    insert(candidate, copy ? undefined : source);
   }
 
   function openBlock(original, values = {}) {
@@ -106,7 +126,7 @@ export function setupBuilder(onSchedule, notify) {
     form.elements.day.value = String(values.day ?? 0);
     form.elements.start.value = timeLabel(start);
     form.elements.duration.value = values.duration ?? Math.min(60, draft.end - start);
-    form.elements.color.value = values.color ?? "lime";
+    renderPalette(draft.palette, values.color ?? "lime");
     byId("block-actions").hidden = !original;
     showError("block-error");
     if (!dialog.open) dialog.showModal();
@@ -129,15 +149,11 @@ export function setupBuilder(onSchedule, notify) {
       showError("block-error", "Enter a start time in 24-hour format, such as 06:30.");
       return;
     }
-    const message = conflict(candidate, activeBlock);
-    if (message) {
-      showError("block-error", message);
+    if (candidate.start < draft.start || candidate.start + candidate.duration > draft.end) {
+      showError("block-error", "This block falls outside " + clockRange(draft.start, draft.end) + ".");
       return;
     }
-    if (activeBlock) draft.blocks[draft.blocks.indexOf(activeBlock)] = candidate;
-    else draft.blocks.push(candidate);
-    dialog.close();
-    changeDraft();
+    if (insert(candidate, activeBlock)) dialog.close();
   }
 
   async function saveSchedule() {
@@ -147,10 +163,7 @@ export function setupBuilder(onSchedule, notify) {
     showError("builder-error");
     try {
       const published = await write("/api/schedule", "PUT", draft);
-      draft = structuredClone(published);
-      dirty = false;
-      onSchedule(published);
-      render();
+      reset(published);
       notify("Schedule saved.");
     } catch (error) {
       showError("builder-error", error.message);
@@ -173,6 +186,18 @@ export function setupBuilder(onSchedule, notify) {
     }
   }, true);
 
+  byId("builder-pdf").addEventListener("click", () => downloadPdf(draft, notify));
+  byId("undo").addEventListener("click", () => restore(past, future));
+  byId("redo").addEventListener("click", () => restore(future, past));
+  window.addEventListener("keydown", (event) => {
+    if (byId("builder-view").hidden || document.querySelector("dialog[open]") ||
+        !(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key !== "z" && key !== "y") return;
+    event.preventDefault();
+    if (key === "y" || event.shiftKey) restore(future, past);
+    else restore(past, future);
+  });
   byId("save-schedule").addEventListener("click", saveSchedule);
   byId("discard-schedule").addEventListener("click", () => enter(true));
   zoom.addEventListener("change", () => {
@@ -202,9 +227,8 @@ export function setupBuilder(onSchedule, notify) {
     form.elements.start.focus();
   });
   byId("delete-block").addEventListener("click", () => {
-    draft.blocks.splice(draft.blocks.indexOf(activeBlock), 1);
+    changeDraft({ blocks: draft.blocks.filter((block) => block !== activeBlock) });
     dialog.close();
-    changeDraft();
   });
   form.addEventListener("submit", applyBlock);
 
@@ -229,9 +253,7 @@ export function setupBuilder(onSchedule, notify) {
     }
     hoursDialog.close();
     if (start === draft.start && end === draft.end) return;
-    draft.start = start;
-    draft.end = end;
-    changeDraft();
+    changeDraft({ start, end });
   });
 
   window.addEventListener("beforeunload", (event) => {

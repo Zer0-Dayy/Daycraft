@@ -37,6 +37,39 @@ class TrackerTest(unittest.TestCase):
             json={"completed": completed, "step": step, "revision": item["revision"]},
         )
 
+    def test_daily_units_and_snapshots_survive_edits_and_restart(self):
+        day = "2026-12-28"
+        study = self.create_item(steps=["A", "B", "C"])
+        water = self.create_item(title="Water", frequency="once", scheduled_date=day)
+        self.assertEqual(self.dashboard()["progress"], {day: {"done": 0, "total": 4}})
+        for step in range(3):
+            self.complete(study, day, True, step)
+            self.assertEqual(self.dashboard()["progress"][day], {"done": step + 1, "total": 4})
+        self.complete(water, day, True)
+        self.assertEqual(self.dashboard()["progress"][day]["done"], 4)
+        self.complete(study, day, False, 0)
+        self.assertEqual(self.dashboard()["progress"][day]["done"], 3)
+        self.complete(study, day, False)
+        self.assertEqual(self.dashboard()["progress"][day]["done"], 1)
+        self.complete(study, day, True, 1)
+        updated = self.client.put(f"/api/items/{study['id']}", json={
+            **study, "frequency": "weekly", "weekdays": [2], "steps": ["New", "Steps"],
+        }).json
+        self.now = datetime(2026, 12, 31, 9, tzinfo=timezone.utc)
+        self.client.post(f"/api/items/{study['id']}/archive", json={"revision": updated["revision"]})
+        self.client = create_app(self.config).test_client()
+        self.assertEqual(self.dashboard()["progress"], {
+            day: {"done": 2, "total": 4}, "2026-12-30": {"done": 0, "total": 2},
+        })
+
+    def test_progress_window_includes_days_with_no_checks(self):
+        self.create_item()
+        self.now = datetime(2027, 12, 28, 10, tzinfo=timezone.utc)
+        progress = self.dashboard()["progress"]
+        self.assertEqual(len(progress), 365)
+        self.assertNotIn("2026-12-28", progress)
+        self.assertEqual(progress["2026-12-29"], {"done": 0, "total": 1})
+
     def test_weekdays_repeat_across_weeks_year_and_app_restart(self):
         item = self.create_item(frequency="weekly", weekdays=[4, 0])
         self.client = create_app(self.config).test_client()
@@ -154,6 +187,7 @@ class TrackerTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/items").json["items"], [habit])
         self.assertEqual([row["id"] for row in self.dashboard()["items"]], [habit["id"]])
         self.assertEqual(self.dashboard()["activity"], {day: 1})
+        self.assertEqual(self.dashboard()["progress"][day], {"done": 1, "total": 1})
         self.assertEqual(self.complete(task, day, False).status_code, 404)
 
 
