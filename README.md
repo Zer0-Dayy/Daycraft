@@ -1,4 +1,4 @@
-# Daycraft 3.1
+# Daycraft 3.1.1
 
 A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. Runs in one Docker container with SQLite on AMD64 or ARM64.
 
@@ -15,13 +15,13 @@ Use port **3000** for the host, container and Web UI. Keep the host folder **/DA
 Pull the image for your architecture with
 
 ```bash
-sudo docker pull ghcr.io/zer0-dayy/daycraft:v3.1.0
+sudo docker pull ghcr.io/zer0-dayy/daycraft:v3.1.1
 ```
 
 Or build locally from the extracted source directory with
 
 ```bash
-sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.1.0 .
+sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.1.1 .
 ```
 
 To launch from the terminal instead of CasaOS Custom Install, run the following in the directory containing compose.yaml.
