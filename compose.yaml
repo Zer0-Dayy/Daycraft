@@ -1,10 +1,10 @@
 name: daycraft
 services:
   daycraft:
-    image: ghcr.io/zer0-dayy/daycraft:v2.2.0
+    image: ghcr.io/zer0-dayy/daycraft:v3.0.0
     ports:
-      - target: 3003
-        published: "3003"
+      - target: 3000
+        published: "3000"
         protocol: tcp
     environment:
       DAYCRAFT_TZ: Africa/Tunis
@@ -15,7 +15,7 @@ services:
     restart: unless-stopped
     x-casaos:
       ports:
-        - container: "3003"
+        - container: "3000"
           description:
             en_US: Daycraft web interface
       volumes:
@@ -30,18 +30,18 @@ x-casaos:
   id: io.github.zer0-dayy.daycraft
   main: daycraft
   index: /
-  port_map: "3003"
+  port_map: "3000"
   scheme: http
   icon: https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/v2.0.0/daycraft/static/icon.png
   title:
     en_US: Daycraft
   tagline:
-    en_US: A weekly timetable and daily habit tracker
+    en_US: Projects, schedules and habits in one planner
   description:
-    en_US: Plan a repeating week, check off daily habits, and see a year of activity.
+    en_US: Plan your week, organize projects and track daily tasks and habits with Flow State.
   category: Productivity
   developer: Zer0-Dayy
   architectures:
     - amd64
     - arm64
-  version: "2.2.0"
+  version: "3.0.0"

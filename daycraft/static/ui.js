@@ -45,7 +45,9 @@ export function mondayIndex(iso) {
 }
 
 export async function api(path, options = {}) {
-  const response = await fetch(path, options);
+  const headers = { "X-Daycraft": document.body.dataset.account || "guest", ...options.headers };
+  const response = await fetch(path, { ...options, headers });
+  if (response.status === 401 && document.body.dataset.account) location.reload();
   if (response.status === 204) return null;
   if (!response.headers.get("Content-Type")?.includes("application/json")) {
     throw new Error("Daycraft could not complete the request. Try again.");

@@ -1,3 +1,4 @@
+import { setupWorkspace } from "./workspace.js";
 import { setupBuilder } from "./builder.js";
 import { flowStats, upcoming } from "./planner.js";
 import { downloadPdf } from "./pdf.js";
@@ -41,6 +42,17 @@ function acceptSchedule(plan) {
   renderHomeSchedule();
 }
 
+const workspace = setupWorkspace({notify, loadDashboard, progressLabel});
+let flow = "progress";
+for (const button of document.querySelectorAll("[data-flow]")) {
+  button.addEventListener("click", () => {
+    flow = button.dataset.flow;
+    for (const option of document.querySelectorAll("[data-flow]")) {
+      option.setAttribute("aria-pressed", option === button);
+    }
+    if (dashboard) renderHeatmap();
+  });
+}
 const builder = setupBuilder(acceptSchedule, notify);
 
 async function loadSchedule() {
@@ -110,11 +122,18 @@ async function loadDashboard() {
     const next = await api("/api/dashboard", { signal: controller.signal });
     if (controller.signal.aborted || JSON.stringify(next) === JSON.stringify(dashboard)) return;
     if (!heatmapDate || heatmapDate === dashboard?.today) heatmapDate = next.today;
+    const previous = dashboard?.today === next.today && dashboard.progress[next.today];
+    const current = next.progress[next.today];
     dashboard = next;
+    workspace.renderToday(next);
     byId("home-date").textContent = fullDate.format(utcDate(dashboard.today));
     renderHomeSchedule();
     renderChecklist();
     renderHeatmap();
+    if (previous && current && current.done > previous.done && current.done === current.total && previous.done < previous.total) {
+      byId("heatmap-grid").querySelector('[data-activity-date="' + next.today + '"]')?.classList.add("celebrate");
+      notify("✦ Perfect Day");
+    }
   } catch (error) {
     if (!controller.signal.aborted) notify(error.message, true);
   }
@@ -122,7 +141,7 @@ async function loadDashboard() {
 
 function renderChecklist() {
   const habits = dashboard.items;
-  byId("habit-count").textContent = habits.length ? progressLabel(dashboard.progress[dashboard.today]) : "";
+  byId("habit-count").textContent = habits.length ? progressLabel(dashboard.habit_progress[dashboard.today]) : "";
   const checklist = byId("checklist");
   const focus = document.activeElement?.id;
   if (!habits.length) {
@@ -171,27 +190,18 @@ async function toggleHabit(box, habit, day, step) {
   const id = box.id;
   const hadFocus = document.activeElement === box;
   const completed = box.checked;
-  const previously = dashboard.progress[day];
-  let changed = false;
   const checks = () => byId("checklist").querySelectorAll('input[type="checkbox"]');
   for (const input of checks()) input.disabled = true;
   try {
     const body = { completed, revision: habit.revision };
     if (step !== null) body.step = step;
     await write("/api/days/" + day + "/items/" + habit.id, "PUT", body);
-    changed = true;
     notify("");
   } catch (error) {
     syncCheckbox(box, habit, step);
     notify(error.message, true);
   } finally {
     await loadDashboard();
-    const updated = dashboard.progress[day];
-    if (changed && completed && day === dashboard.today && previously.done < previously.total &&
-        updated && updated.done === updated.total) {
-      byId("heatmap-grid").querySelector('[data-activity-date="' + day + '"]')?.classList.add("celebrate");
-      notify("✦ Perfect Day");
-    }
     checking = false;
     for (const input of checks()) input.disabled = false;
     if (hadFocus && document.activeElement === document.body) byId(id)?.focus({ preventScroll: true });
@@ -231,11 +241,13 @@ function updateSelectedSquare(date) {
   const grid = byId("heatmap-grid");
   grid.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
   grid.querySelector('[data-activity-date="' + date + '"]')?.setAttribute("aria-pressed", "true");
-  byId("heatmap-detail").textContent = fullDate.format(utcDate(date)) + " · " + progressLabel(dashboard.progress[date]);
+  byId("heatmap-detail").textContent = fullDate.format(utcDate(date)) + " · " + progressLabel(dashboard[flow][date])
+    + " · Tasks " + progressLabel(dashboard.task_progress[date]) + " · Habits " + progressLabel(dashboard.habit_progress[date]);
 }
 
 function renderHeatmap() {
-  const { today, progress } = dashboard;
+  const { today } = dashboard;
+  const progress = dashboard[flow];
   const grid = byId("heatmap-grid");
   const nextKey = today + JSON.stringify(progress);
   const stats = flowStats(progress, today);
@@ -437,12 +449,15 @@ async function saveHabit(event) {
 }
 
 function syncView() {
-  const hash = location.hash.slice(1);
-  const next = { home: "home", builder: "builder", habits: "habits", activity: "activity", items: "habits" }[hash] || "home";
+  const hash = location.hash.slice(1).split("/")[0];
+  const next = { projects: "projects", settings: "settings", home: "home", builder: "builder", habits: "habits", activity: "activity", items: "habits" }[hash] || "home";
   if (view && next !== view) window.scrollTo(0, 0);
   view = next;
   byId("main").dataset.view = view;
   byId("home-view").hidden = view !== "home";
+  byId("projects-view").hidden = view !== "projects";
+  byId("settings-view").hidden = view !== "settings";
+  if (view === "projects" || view === "settings") workspace.enter();
   byId("builder-view").hidden = view !== "builder";
   byId("habits-view").hidden = view !== "habits";
   byId("activity-heading").hidden = view !== "activity";
@@ -538,4 +553,4 @@ function minuteTick() {
 minuteTick();
 setThemeControl();
 syncView();
-loadDashboard();
+if (view !== "projects" && view !== "settings") loadDashboard();

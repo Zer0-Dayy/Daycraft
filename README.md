@@ -1,38 +1,52 @@
-# Daycraft
+# Daycraft 3.0
 
-Daycraft is a self-hosted weekly timetable and daily habit tracker for CasaOS. It runs in a single Docker container on AMD64 or ARM64.
+A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. Runs in one Docker container with SQLite on AMD64 or ARM64.
 
 ## Install on CasaOS
 
-1. Free host port **3003** if it is in use.
-2. Open **Custom Install → Import** and paste the contents of [compose.yaml](https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/v2.2.0/compose.yaml).
-3. Check that **Volumes** maps `/DATA/AppData/daycraft-v2` on the host to `/data` in the container. Install and open the **Daycraft** tile or visit `http://YOUR_CASAOS_IP:3003`.
+Use port **3000** for the host, container and Web UI. Keep the host folder **/DATA/AppData/daycraft-v2** mounted at **/data**. A new installation also uses this folder so the same Compose file works for upgrades. Use a trusted private network or an HTTPS gateway. Do not expose the HTTP port directly to the internet.
 
-If port **3003** is unavailable, set the host port and the Web UI port to **8080**. In Compose these settings are `published` and `port_map`. Daycraft listens on port `3003` inside the container.
+1. For an upgrade, stop Daycraft first and copy its entire data folder to a separate backup location. Keep any custom data mount you already use. Never run two copies on the same folder.
+2. Load the supplied AMD64 image on an x86-64 server, or build the image from the source directory on either supported architecture. The commands below work before a registry release is published.
+3. In CasaOS, open **Custom Install → Import** and paste the supplied Compose file. For an existing tile, update the image, port mappings, Web UI port and tag while keeping its data folder. Use the local image with pulling disabled. Alternatively run Docker Compose directly. Choose one method.
+4. Visit `http://YOUR_CASAOS_IP:3000`. Read the one-time code on the host and use it to create the first administrator account. This user owns the existing timetable, palette, habits and Flow State. The setup file disappears after signup.
+5. Use **Settings → Create invitation** to generate a single-use link valid for 24 hours. Open it while signed out, in a separate browser profile or in a private window. Each invited account gets an independent planner.
 
-### Update an existing CasaOS install
-
-From **v2.0.0 or v2.1.0**, open **Daycraft → Settings**, change only **Tag** to `v2.2.0`, and save. Reuse the current host folder mapped to `/data` to keep your schedule, habits, and Flow State.
-
-For a clean start from an older install, update the existing Daycraft tile in **Settings** with these fields.
-
-| Field | Value |
-| --- | --- |
-| Docker Image | `ghcr.io/zer0-dayy/daycraft` |
-| Tag | `v2.2.0` |
-| Volume host path | `/DATA/AppData/daycraft-v2` |
-| Volume container path | `/data` |
-| Icon URL | [Version 2 icon](https://raw.githubusercontent.com/Zer0-Dayy/Daycraft/v2.0.0/daycraft/static/icon.png) |
-
-Keep the existing port mapping and save. The old database remains in its original folder, so changing back to the old image and mount restores the previous install. If you want to continue an existing habit database, back it up and use its original mount with the new image. Past task entries stay in the database, and the checklist and Flow State use habit records. [Version 1 backup and recovery steps](https://github.com/Zer0-Dayy/Daycraft/blob/v1.0.2/README.md#update-an-existing-casaos-install)
-
-### Docker Compose
+Load the AMD64 package with
 
 ```bash
-git clone --branch v2.2.0 https://github.com/Zer0-Dayy/Daycraft.git
-cd Daycraft
-docker compose up -d
+sudo docker load -i daycraft-v3.0.0-linux-amd64.tar.gz
 ```
+
+Or build locally from the extracted source directory with
+
+```bash
+sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.0.0 .
+```
+
+To launch from the terminal instead of CasaOS Custom Install, run the following in the directory containing compose.yaml.
+
+```bash
+sudo docker compose up -d --pull never
+curl --fail http://127.0.0.1:3000/health
+```
+
+Read the administrator code after the first start.
+
+```bash
+sudo cat /DATA/AppData/daycraft-v2/setup-code.txt
+```
+
+## Migrate from Tududi
+
+In **Settings → Import from Tududi**, choose a recovery ZIP or select **database.tar.gz** and **uploads.tar.gz** together. A single-account JSON or JSON.gz export with areas, projects and tasks is also supported. Prefer a current, consistent snapshot. An old backup contains only the records saved at its capture date.
+
+- The recovery reader looks for Tududi 0.87’s `production.sqlite3` and project and avatar files under `projects/` and `avatars/`. It skips older SQLite snapshots, Docker images and server configuration. The ZIP can contain a parent directory. No Tududi server is required.
+- Preview the counts and warnings. Optionally replace your profile picture and confirm. The preview rolls back its writes. Confirmation rechecks your files and commits the migration as a single transaction. Repeating an identical import returns the original report. Later imports skip previously mapped records, including their subtasks. This is a one-way migration.
+- Titles, states, priority, deadlines, notes, checkmarks and available completion dates are retained. Missing parents create review groups under **Imported Tasks**. Missing dates remain unknown. Repeating tasks become ordinary tasks with available linked history visible in the task editor. Review warnings about unmatched history, missing covers, inconsistent checklists and skipped inbox items.
+- Today stays unchanged. Imported work enters Flow State only when planned. Source passwords, sessions and API credentials are excluded. Backups must contain a single account. Use a single-user export for a multi-user installation.
+- The request limit is 256 MiB, with 64 MiB per inner data archive and 128 MiB per expanded TAR. A proxy may need its upload limit raised. Uploads are validated and converted to WebP. Use JPEG, PNG or WebP under 12 MiB and 24 megapixels.
+- Verify your counts, checkmarks and project covers before retiring Tududi. Keep your original backups offline.
 
 ## Use Daycraft
 
@@ -41,14 +55,17 @@ docker compose up -d
 - **Colors** includes 24 presets. In the block editor, pick a color or enter a six-digit hex value, then choose **Add color**. Select a saved swatch and choose **Remove** to forget it without recoloring existing blocks. Swatch changes join the draft and sync across devices on **Save schedule**.
 - **Download PDF** exports the saved week from Home or the draft from Builder. Your browser creates one A4 landscape page locally. Narrow blocks use abbreviated labels or color alone.
 - **Habits** manages recurring checklists and reusable subtasks. Check off today’s habits on Home. Completions are editable until midnight in the tracker’s timezone.
-- **Flow State** counts each subtask and each standalone habit once. White means nothing due, gray means 0%, and green intensity follows the day's fraction complete. The percentage above the calendar covers all due units over the last 365 days. Select any date to see its fraction and percentage.
+- **Projects** organizes work under optional Areas. Create a project, upload a cover and add tasks with notes, tags, priority, deadlines and subtasks. Click an Area and use its pencil to rename or remove it. Removing an Area keeps its projects.
+- **Plan My Day** lets you pick and reorder project work alongside the timetable. Deadlines suggest work without automatically assigning it. Use the × action to return a task to the backlog. A trash action moves a task and its steps to **Settings → Trash**. Restore returns it unassigned. Deleting a project permanently erases all its tasks, including those in Trash, and its picture.
+- **Carry-over** keeps unfinished assignments on every subsequent local day until completion or removal. Daycraft catches up on the first dashboard or planner request after midnight, including after downtime. Missed habits expire. Changes to the account timezone affect which day is open. Moving back to a finalized date temporarily locks project changes until the calendar catches up.
+- **Flow State** has All, Tasks and Habits filters. Each standalone item counts once. Checklists count steps instead of the parent. Only outstanding task steps count toward a new day. Closed scores survive deletions. White means nothing due, gray means 0%, and green intensity follows the day's fraction complete. The percentage above the calendar covers all due units over the last 365 days. Select any date to see its fraction and percentage.
 - **Perfect Days** glow at 100%. The completion animation respects reduced motion. Streaks count consecutive perfect scheduled days within the last 365 days. Days off are skipped, and today can only break the streak after midnight. Existing history is recalculated from your recorded checklists.
 
-## Data and configuration
+## Data and upgrades
 
-Daycraft uses one shared tracker without login, intended for a private home network. On a new CasaOS install, SQLite stores schedules, habits, and completion history in `/DATA/AppData/daycraft-v2/daycraft.sqlite3`. Keep the same host data folder when restarting, updating, or replacing the container.
+The first account uses `/data/daycraft.sqlite3`. Additional planners use separate `daycraft.user-<id>.sqlite3` files. Accounts, invitation hashes and sessions live in the primary database. Images live in the owning planner. Set `DAYCRAFT_TZ` to the default IANA timezone for new users, initially `Africa/Tunis`. Each person can choose their own timezone under Settings.
 
-Set `DAYCRAFT_TZ` to your IANA timezone in Compose or CasaOS. The default is `Africa/Tunis`. It determines the current week and today’s highlight on Home, along with the midnight lock for habit completions. Back up Daycraft by stopping the container and copying its data directory.
+Before upgrading the original database, Daycraft saves a SQLite backup with the suffix `.pre-v3`. Back up the whole mounted folder with Daycraft stopped, including the primary database and all user files. To roll back, stop v3, retain its folder separately, restore the pre-upgrade folder into a clean location and point the prior image at that copy with its prior port settings. Changes made after the backup will remain in the v3 copy.
 
 ## Development
 
@@ -58,7 +75,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python -m unittest discover -s tests
 node --test tests/*.test.mjs  # Node.js 22.7+
-flask --app daycraft run --port 3003
+flask --app daycraft run --port 3000
 ```
 
-GitHub Actions runs the checks and publishes images to GitHub Container Registry for version tags.
+On a local first run, read `data/setup-code.txt`. GitHub Actions runs the checks and publishes images to GitHub Container Registry for version tags.

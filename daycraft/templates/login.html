@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#131416">
+  <title>Daycraft · Sign in</title>
+  <link rel="icon" href="/static/icon.png">
+  <script src="/static/theme.js"></script>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/workspace.css">
+  <script type="module" src="/static/login.js"></script>
+</head>
+<body class="entry">
+  <main class="panel entry-panel">
+    <div class="brand"><img src="/static/icon.png" width="42" height="42" alt="">Daycraft</div>
+    <form id="access" method="post" data-first="{{ 'yes' if first else 'no' }}">
+      <h1>{{ 'Set up Daycraft' if first else 'Welcome back' }}</h1>
+      {% if first %}<p class="muted">Create the administrator account for this planner. Find your one-time setup code in <strong>setup-code.txt</strong> in the Daycraft data folder.</p>{% endif %}
+      <label class="field">Username<input name="username" autocomplete="username" required maxlength="60" autofocus></label>
+      <label class="field">Password<input name="password" autocomplete="{{ 'new-password' if first else 'current-password' }}" type="password" required minlength="10" maxlength="256" placeholder="At least 10 characters"></label>
+      <label class="field" id="code-field" {% if not first %}hidden{% endif %}>{{ 'Setup code' if first else 'Invitation code' }}<input name="code" autocomplete="off" {% if first %}required{% endif %}></label>
+      <p class="form-error" role="alert" id="access-error" hidden></p>
+      <button class="button primary" type="submit">{{ 'Create administrator' if first else 'Sign in' }}</button>
+      {% if not first %}<button type="button" class="button quiet" id="use-code">Use an invitation</button>{% endif %}
+    </form>
+  </main>
+</body>
+</html>

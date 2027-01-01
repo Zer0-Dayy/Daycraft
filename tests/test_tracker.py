@@ -3,7 +3,8 @@ import unittest
 from datetime import datetime, timezone
 from pathlib import Path
 
-from daycraft import create_app, storage
+from daycraft import storage
+from support import signed_in
 
 
 class TrackerTest(unittest.TestCase):
@@ -17,7 +18,7 @@ class TrackerTest(unittest.TestCase):
             "TIMEZONE": "Africa/Tunis",
             "NOW": lambda: self.now,
         }
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
 
     def dashboard(self, date=None):
         query = {} if date is None else {"date": date}
@@ -57,7 +58,7 @@ class TrackerTest(unittest.TestCase):
         }).json
         self.now = datetime(2026, 12, 31, 9, tzinfo=timezone.utc)
         self.client.post(f"/api/items/{study['id']}/archive", json={"revision": updated["revision"]})
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
         self.assertEqual(self.dashboard()["progress"], {
             day: {"done": 2, "total": 4}, "2026-12-30": {"done": 0, "total": 2},
         })
@@ -72,7 +73,7 @@ class TrackerTest(unittest.TestCase):
 
     def test_weekdays_repeat_across_weeks_year_and_app_restart(self):
         item = self.create_item(frequency="weekly", weekdays=[4, 0])
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
         for day in ("2026-12-28", "2027-01-01", "2027-01-04", "2027-01-08", "2027-04-09"):
             with self.subTest(day=day):
                 self.assertEqual([item["id"]], [row["id"] for row in self.dashboard(day)["items"]])
@@ -171,7 +172,7 @@ class TrackerTest(unittest.TestCase):
         response = self.client.post("/api/items", json={**item, "frequency": "weekly", "weekdays": []})
         self.assertEqual(response.status_code, 400)
         response = self.client.post("/api/items", json=item, headers={"Origin": "https://example.com"})
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 403)
         response = self.client.post("/api/items", json={**item, "kind": "task"})
         self.assertEqual(response.status_code, 400)
 

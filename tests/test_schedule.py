@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from daycraft import create_app
+from support import signed_in
 
 
 class ScheduleTest(unittest.TestCase):
@@ -10,7 +10,7 @@ class ScheduleTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.config = {"TESTING": True, "DATABASE": Path(directory.name) / "tracker.sqlite3"}
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
 
     def block(self, **changes):
         return {"title": "Training", "day": 0, "start": 300, "duration": 90, "color": "lime", **changes}
@@ -25,7 +25,7 @@ class ScheduleTest(unittest.TestCase):
         friday = self.block(day=4, color="sky")
         response = self.save(start=270, end=1350, blocks=[friday, monday])
         self.assertEqual(response.status_code, 200)
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
         self.assertEqual(self.client.get("/api/schedule").json,
                          {"start": 270, "end": 1350, "revision": 1, "blocks": [monday, friday], "palette": []})
         self.assertEqual(self.client.get("/api/dashboard").json["activity"], {})
@@ -37,7 +37,7 @@ class ScheduleTest(unittest.TestCase):
         self.assertEqual(saved["palette"], ["#12abcd"])
         self.assertEqual(saved["blocks"][0]["color"], "#12abcd")
         self.assertEqual(self.save(palette=[]).status_code, 409)
-        self.client = create_app(self.config).test_client()
+        self.client = signed_in(self.config)
         self.assertEqual(self.client.get("/api/schedule").json, saved)
         self.assertEqual(self.save(revision=1, blocks=[block]).json["palette"], saved["palette"])
         self.assertEqual(self.save(revision=2, blocks=[block], palette=[]).json["blocks"], saved["blocks"])

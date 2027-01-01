@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from flask import Flask, render_template, request
+from flask import Flask, g, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from . import schedule, storage
@@ -47,8 +47,10 @@ def read_definition(body, today, previous=None):
     scheduled_date = None
     if frequency == "weekly":
         weekdays = body.get("weekdays")
-        if not isinstance(weekdays, list) or not weekdays or any(
-            type(day) is not int or not 0 <= day <= 6 for day in weekdays
+        if (
+            not isinstance(weekdays, list)
+            or not weekdays
+            or any(type(day) is not int or not 0 <= day <= 6 for day in weekdays)
         ):
             raise InvalidInput("Select at least one weekday.")
         weekdays = sorted(set(weekdays))
@@ -78,13 +80,19 @@ def create_app(config=None):
     )
     if config is not None:
         app.config.update(config)
-    timezone = ZoneInfo(app.config["TIMEZONE"])
+    ZoneInfo(app.config["TIMEZONE"])
     database = app.config["DATABASE"]
     Path(database).parent.mkdir(parents=True, exist_ok=True)
     storage.initialize(database)
 
+    from . import accounts, projects, recovery
+
+    accounts.register(app)
+    projects.register(app)
+    recovery.register(app)
+
     def today():
-        return app.config["NOW"]().astimezone(timezone).date()
+        return app.config["NOW"]().astimezone(g.zone).date()
 
     def json_body():
         origin = request.headers.get("Origin")
@@ -97,7 +105,9 @@ def create_app(config=None):
 
     @app.get("/")
     def index():
-        return render_template("index.html", colors=schedule.COLORS)
+        with storage.connect(g.database) as db:
+            avatar = bool(db.execute("SELECT 1 FROM avatar").fetchone())
+        return render_template("index.html", colors=schedule.COLORS, avatar=avatar)
 
     @app.get("/health")
     def health():
@@ -111,20 +121,25 @@ def create_app(config=None):
         requested_day = request.args.get("date")
         selected_day = current_day if requested_day is None else parse_day(requested_day)
         first_day = current_day - timedelta(days=364)
-        with storage.connect(database) as db:
-            db.execute("BEGIN")
+        with storage.connect(g.database) as db:
+            db.execute("BEGIN IMMEDIATE")
             return {
                 "today": current_day.isoformat(),
                 "date": selected_day.isoformat(),
-                "timezone": timezone.key,
+                "timezone": g.zone.key,
                 "items": storage.day_items(db, selected_day.isoformat()),
-                "progress": storage.daily_progress(db, first_day, current_day),
+                **projects.snapshot(
+                    db,
+                    first_day.isoformat(),
+                    current_day.isoformat(),
+                    storage.daily_progress(db, first_day, current_day),
+                ),
                 "activity": storage.activity_counts(db, first_day.isoformat(), current_day.isoformat()),
             }
 
     @app.get("/api/schedule")
     def get_schedule():
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             db.execute("BEGIN")
             return schedule.load_schedule(db)
 
@@ -136,11 +151,13 @@ def create_app(config=None):
         if type(revision) is not int or revision < 0:
             raise InvalidInput("Open Schedule Builder again before saving.")
         updated = schedule.read_schedule(body)
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             db.execute("BEGIN IMMEDIATE")
             current = schedule.load_schedule(db)
             if current["revision"] != revision:
-                return {"error": "The schedule changed in another tab. Discard this draft to load the latest version."}, 409
+                return {
+                    "error": "The schedule changed in another tab. Discard this draft to load the latest version."
+                }, 409
             if "palette" not in body:
                 updated["palette"] = current["palette"]
             schedule.save_schedule(db, updated, revision + 1)
@@ -148,14 +165,14 @@ def create_app(config=None):
 
     @app.get("/api/items")
     def list_items():
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             return {"items": list(storage.definitions_on(db, today().isoformat()).values())}
 
     @app.post("/api/items")
     def add_item():
         current_day = today().isoformat()
         definition = read_definition(json_body(), current_day)
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             item_id = db.execute("INSERT INTO items DEFAULT VALUES").lastrowid
             definition["id"] = item_id
             storage.save_version(db, item_id, current_day, definition)
@@ -165,13 +182,15 @@ def create_app(config=None):
     def edit_item(item_id):
         current_day = today().isoformat()
         body = json_body()
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             db.execute("BEGIN IMMEDIATE")
             previous = storage.definitions_on(db, current_day).get(item_id)
             if previous is None:
                 return {"error": "This habit is no longer active."}, 404
             if body.get("revision") != previous["revision"]:
-                return {"error": "This habit changed in another tab. Reopen the editor and try again."}, 409
+                return {
+                    "error": "This habit changed in another tab. Reopen the editor and try again."
+                }, 409
             definition = read_definition(body, current_day, previous)
             definition["id"] = item_id
             storage.save_version(db, item_id, current_day, definition)
@@ -181,7 +200,7 @@ def create_app(config=None):
     def archive_item(item_id):
         body = json_body()
         current_day = today().isoformat()
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             db.execute("BEGIN IMMEDIATE")
             definition = storage.definitions_on(db, current_day).get(item_id)
             if definition is None:
@@ -199,7 +218,7 @@ def create_app(config=None):
         step = body.get("step")
         if type(completed) is not bool:
             raise InvalidInput("Choose whether the habit is complete.")
-        with storage.connect(database) as db:
+        with storage.connect(g.database) as db:
             db.execute("BEGIN IMMEDIATE")
             if requested_day != today():
                 raise InvalidInput("Only today's habits can be changed.")
@@ -231,7 +250,7 @@ def create_app(config=None):
 
     @app.after_request
     def response_headers(response):
-        if request.path.startswith("/api/"):
+        if request.path == "/" or request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Content-Security-Policy"] = (

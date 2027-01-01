@@ -2,9 +2,48 @@ import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import date, timedelta
+from pathlib import Path
 
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE COLLATE NOCASE NOT NULL,
+    password TEXT NOT NULL, timezone TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS invitations (token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS avatar (id INTEGER PRIMARY KEY CHECK(id=1), image BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS areas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, area_id INTEGER REFERENCES areas(id) ON DELETE SET NULL,
+    name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT 'in_progress',
+    cover BLOB, due TEXT, priority INTEGER
+);
+CREATE TABLE IF NOT EXISTS tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', priority INTEGER, due TEXT,
+    status TEXT NOT NULL DEFAULT 'not_started', completed_at TEXT,
+    steps TEXT NOT NULL DEFAULT '[]', tags TEXT NOT NULL DEFAULT '[]',
+    history TEXT NOT NULL DEFAULT '[]', position INTEGER NOT NULL DEFAULT 0,
+    trashed INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS project_tasks ON tasks(project_id,trashed,position);
+CREATE TABLE IF NOT EXISTS planner_clock (day TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS assignments (
+    day TEXT NOT NULL, task_id INTEGER NOT NULL, baseline TEXT NOT NULL, position INTEGER NOT NULL,
+    carried INTEGER NOT NULL, done INTEGER NOT NULL, total INTEGER NOT NULL,
+    PRIMARY KEY(day,task_id)
+);
+CREATE TABLE IF NOT EXISTS imports (source TEXT PRIMARY KEY, report TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS imported_ids (
+    kind TEXT NOT NULL, source TEXT NOT NULL, local_id INTEGER NOT NULL, PRIMARY KEY(kind,source)
+);
+
 CREATE TABLE IF NOT EXISTS items (
     id INTEGER PRIMARY KEY
 );
@@ -59,7 +98,21 @@ def connect(path):
 def initialize(path):
     with connect(path) as db:
         db.execute("PRAGMA journal_mode = WAL")
-        db.executescript(SCHEMA)
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version > 3:
+            raise RuntimeError("This database requires a newer version of Daycraft.")
+        if version < 3:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+                backup = Path(str(path) + ".pre-v3")
+                if not backup.exists():
+                    temporary = backup.with_suffix(".pending")
+                    target = sqlite3.connect(temporary)
+                    try:
+                        db.backup(target)
+                    finally:
+                        target.close()
+                    temporary.replace(backup)
+            db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "\nPRAGMA user_version = 3; COMMIT;")
 
 
 def definitions_on(db, day):

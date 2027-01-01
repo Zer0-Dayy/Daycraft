@@ -1,0 +1,42 @@
+<section id="settings-view" hidden>
+  <header class="page-heading"><h1>Settings</h1><button class="button secondary" id="logout">Sign out</button></header>
+  <div class="settings-grid">
+    <form class="panel settings-panel" id="profile">
+      <h2>My profile</h2>
+      <div class="profile-picture">
+        {% if avatar %}<img src="/api/avatar" class="avatar" alt="Profile">{% else %}<span class="avatar">{{ g.user.username[0]|upper }}</span>{% endif %}
+        <label class="field">Profile picture<input type="file" id="avatar-file" accept="image/png,image/jpeg,image/webp"></label>
+      </div>
+      {% if avatar %}<button type="button" id="clear-avatar" class="button quiet">Remove picture</button>{% endif %}
+      <label class="field">Username<input name="username" value="{{ g.user.username }}" required maxlength="60" autocomplete="username"></label>
+      <label class="field">Timezone<input name="timezone" list="zones" value="{{ g.user.timezone }}" required><datalist id="zones"></datalist></label>
+      <details><summary>Change password</summary>
+        <label class="field">Current password<input name="current" autocomplete="current-password" type="password"></label>
+        <label class="field">New password<input name="password" autocomplete="new-password" type="password" minlength="10" maxlength="256"></label>
+      </details>
+      <button class="button primary">Save profile</button>
+    </form>
+    <section class="panel settings-panel">
+      <h2>Import from Tududi</h2>
+      <p class="muted">Choose your recovery ZIP, the database and uploads TAR.GZ files together, or a Tududi JSON export. Import adds projects to this account and leaves Today unchanged.</p>
+      <input type="file" multiple id="archive-files" aria-label="Tududi backup" accept=".zip,.gz,.json">
+      <button class="button secondary" id="preview-import">Preview import</button>
+      <div id="import-summary" aria-live="polite"></div>
+      <label class="step-label" id="import-photo" hidden><input type="checkbox">Replace my profile picture</label>
+      <button class="button primary" id="confirm-import" hidden>Confirm import</button>
+    </section>
+    {% if g.user.id == 1 %}
+    <section class="panel settings-panel">
+      <h2>Invite someone</h2>
+      <p class="muted">A single-use invitation creates a separate private planner. The link expires after 24 hours.</p>
+      <button class="button secondary" id="invite">Create invitation</button>
+      <input id="invite-link" readonly hidden aria-label="Invitation link">
+    </section>
+    {% endif %}
+    <section class="panel settings-panel">
+      <h2>Trash</h2>
+      <p class="muted">Restore a task to its project or erase it permanently.</p>
+      <div id="trash-list"></div>
+    </section>
+  </div>
+</section>
