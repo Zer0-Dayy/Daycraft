@@ -1,3 +1,4 @@
+import { setupTransfer } from "./transfer.js";
 import { api, byId, element, saveWithImage, write } from "./ui.js";
 
 export function setupSettings(notify, refresh) {
@@ -17,6 +18,7 @@ export function setupSettings(notify, refresh) {
       }
     });
   };
+  setupTransfer(on,notify);
   for (const zone of Intl.supportedValuesOf?.("timeZone") || []) byId("zones").append(new Option(zone, zone));
   on("logout", async () => {
     await write("/api/logout", "POST", {});

@@ -1,6 +1,6 @@
-# Daycraft 3.1.1
+# Daycraft 4.0.0
 
-A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. Runs in one Docker container with SQLite on AMD64 or ARM64.
+A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. The server runs in one Docker container with SQLite on AMD64 or ARM64. The Ubuntu companion works offline with optional manual synchronization.
 
 ## Install on CasaOS
 
@@ -15,13 +15,13 @@ Use port **3000** for the host, container and Web UI. Keep the host folder **/DA
 Pull the image for your architecture with
 
 ```bash
-sudo docker pull ghcr.io/zer0-dayy/daycraft:v3.1.1
+sudo docker pull ghcr.io/zer0-dayy/daycraft:v4.0.0
 ```
 
 Or build locally from the extracted source directory with
 
 ```bash
-sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.1.1 .
+sudo docker build -t ghcr.io/zer0-dayy/daycraft:v4.0.0 .
 ```
 
 To launch from the terminal instead of CasaOS Custom Install, run the following in the directory containing compose.yaml.
@@ -36,6 +36,35 @@ Read the administrator code after the first start.
 ```bash
 sudo cat /DATA/AppData/daycraft-v2/setup-code.txt
 ```
+
+## Install the Ubuntu companion
+
+Download [daycraft_4.0.0_all.deb](https://github.com/Zer0-Dayy/Daycraft/releases/download/v4.0.0/daycraft_4.0.0_all.deb). On Ubuntu 26.04 Desktop, run this command from the download folder.
+
+```bash
+sudo apt install ./daycraft_4.0.0_all.deb
+```
+
+Ubuntu installs GTK 4, WebKit and the Python dependencies. Enable the Universe repository if APT cannot find a package. Launch **Daycraft** from Applications. There is one planner per Ubuntu user, protected by the Ubuntu login. Closing the window stops the private loopback server. There is no autostart, tray process or background sync. Data stays in `~/.local/share/daycraft/` or your configured XDG data directory across upgrades. Use the same APT command with a newer installer to upgrade.
+
+### Sync manually
+
+1. On the server, sign in to the desired account and open **Settings → Paired devices → Create pairing code**. The code expires in five minutes.
+2. On the laptop, open **Settings → Home server**. Enter `home-server.local` or a LAN IP for port 3000, or use an HTTPS URL such as `https://planner.example.org`. Explicit ports are supported. Use HTTP only on a trusted private network. HTTP exposes the pairing code, device token and planner in transit.
+3. Enter the code and choose **Pair server**. The laptop stores the token in the Ubuntu login keyring. Then choose **Sync now**, review the first merge and confirm. Save schedule drafts first.
+4. Choose **Sync now** whenever you return home. The laptop initiates every sync. Both copies keep independent edits, including reopened tasks, dated check-ins and deletions. Review conflicting changes and likely duplicates before committing. A timetable is resolved as one unit. If the connection drops, reconnect and press **Sync now** again.
+
+Use **Revoke access** on the server to block a lost device. This cannot erase its offline copy. Disconnect on the laptop before changing the server address. Changing your server password revokes paired devices. Pairing does not share account passwords or other users’ records.
+
+### ZIP backups
+
+In **Settings → Backup & restore**, choose **Export ZIP** to download your planner. A personal ZIP includes your profile, timezone, saved theme and zoom, pictures, schedule, palette, project and habit records, trash, history, ordering and Tududi import links. Enter a password of at least 10 characters for AES-256 encryption. Without a password the personal ZIP is readable by anyone who has it. Keep a copy off the device.
+
+Only the server administrator can select **Entire server**. Encryption is mandatory because this ZIP also includes every planner and the account password hashes. No ZIP contains active sessions, invitation codes or device tokens. Passwords for encrypted ZIPs cannot be recovered.
+
+To restore, choose a Daycraft ZIP, enter its password if needed and select **Preview restore**. Check the date, account scope and counts before confirming replacement. Restore replaces saved data, including edits since export. A personal restore keeps the signed-in account password. A server restore signs everyone out. On a fresh server, create the initial administrator first, restore from its Settings, then use the restored administrator login. Pair devices again after restoring. Daycraft supports up to 512 MiB of uncompressed backup content. Allow disk space for staging and recovery, and configure reverse proxy upload limits accordingly.
+
+Before replacement Daycraft saves a private `recovery-*` folder beside the database. Protect it like the live database. For emergency rollback, stop Daycraft and save the current data folder separately. In a clean data directory copy `1.sqlite3` to `daycraft.sqlite3` and each additional `N.sqlite3` to `daycraft.user-N.sqlite3` on CasaOS. For a personal restore, preserve other users’ planner files from the same installation. On Ubuntu use `planner.sqlite3` for file 1. Never mix old WAL files with restored databases.
 
 ## Migrate from Tududi
 
@@ -69,7 +98,7 @@ In **Settings → Import from Tududi**, choose a recovery ZIP or select **databa
 
 The first account uses `/data/daycraft.sqlite3`. Additional planners use separate `daycraft.user-<id>.sqlite3` files. Accounts, invitation hashes and sessions live in the primary database. Images live in the owning planner. Set `DAYCRAFT_TZ` to the default IANA timezone for new users, initially `Africa/Tunis`. Each person can choose their own timezone under Settings.
 
-Before upgrading the original database, Daycraft saves a SQLite backup with the suffix `.pre-v3.1` for 3.0 or `.pre-v3` for older versions. Back up the whole mounted folder with Daycraft stopped, including the primary database and all user files. To roll back, stop v3, retain its folder separately, restore the pre-upgrade folder into a clean location and point the prior image at that copy with its prior port settings. Changes made after the backup will remain in the v3 copy.
+Before upgrading the original database, Daycraft saves a SQLite backup with the suffix `.pre-v4` for 3.1.x, `.pre-v3.1` for 3.0 or `.pre-v3` for older versions. Back up the whole mounted folder with Daycraft stopped, including the primary database and all user files. To roll back, stop v4, retain its folder separately, restore the pre-upgrade folder into a clean location and point the prior image at that copy with its prior port settings. Changes made after the backup will remain in the v4 copy.
 
 ## Development
 
@@ -82,4 +111,4 @@ node --test tests/*.test.mjs  # Node.js 22.7+
 flask --app daycraft run --port 3000
 ```
 
-On a local first run, read `data/setup-code.txt`. GitHub Actions runs the checks and publishes images to GitHub Container Registry for version tags.
+Build the Debian package with `packaging/build-deb.sh`. On a local first run, read `data/setup-code.txt`. GitHub Actions runs the checks and publishes images to GitHub Container Registry for version tags.

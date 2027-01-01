@@ -1,0 +1,43 @@
+<section class="panel settings-panel">
+  <h2>Backup &amp; restore</h2>
+  <p class="muted">Save your planner, pictures, preferences and history in a portable Daycraft ZIP.</p>
+  {% if g.user.id == 1 and not config.DESKTOP %}
+  <label class="field">Export scope
+    <select id="backup-scope"><option value="personal">My planner</option><option value="server">Entire server · all accounts</option></select>
+  </label>
+  {% endif %}
+  <label class="field">ZIP password<input id="backup-password" type="password" autocomplete="off" placeholder="Optional for personal backups"></label>
+  <p class="muted" id="password-help">Use at least 10 characters to encrypt your ZIP. Keep the password safe.</p>
+  <button type="button" class="button secondary" id="backup-export">Export ZIP</button>
+  <label class="field">Restore a Daycraft backup<input type="file" id="backup-file" accept=".zip"></label>
+  <button type="button" class="button secondary" id="backup-preview">Preview restore</button>
+  <div id="backup-summary" role="status" hidden></div>
+  <button type="button" class="button danger" id="backup-restore" hidden>Replace from backup</button>
+</section>
+{% if config.DESKTOP %}
+<section class="panel settings-panel">
+  <h2>Home server</h2>
+  <p class="muted">Your planner is saved on this laptop. Sync runs only when you choose it.</p>
+  <label class="field" for="server-address">Server address</label>
+  <div class="server-line">
+    <input id="server-address" placeholder="home-server.local" autocomplete="off" spellcheck="false">
+    <button type="button" class="button primary" id="sync-now" hidden>Sync now</button>
+  </div>
+  <div id="pair-fields" class="transfer-list">
+    <p class="muted">Enter a hostname for port 3000 or an HTTPS URL. Get a code in your server’s Settings → Paired devices.</p>
+    <label class="field">Pairing code<input id="device-code" autocomplete="off" spellcheck="false"></label>
+    <button class="button secondary" id="pair-device">Pair server</button>
+  </div>
+  <p id="sync-state" class="muted" role="status"></p>
+  <div class="transfer-list" id="sync-summary" hidden></div>
+  <button type="button" class="button quiet danger" id="disconnect-device" hidden>Disconnect device</button>
+</section>
+{% else %}
+<section class="panel settings-panel">
+  <h2>Paired devices</h2>
+  <p class="muted">Pair the Ubuntu companion with this account. A code works once and expires in five minutes.</p>
+  <button class="button secondary" id="create-code">Create pairing code</button>
+  <input readonly id="pairing-code" aria-label="One-time pairing code" hidden>
+  <div id="device-list" class="transfer-list"></div>
+</section>
+{% endif %}

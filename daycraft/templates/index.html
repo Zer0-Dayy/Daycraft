@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="{{ prefs.get('theme','dark') }}" data-zoom="{{ prefs.get('zoom','') }}" data-preferred="{{ prefs.get('theme','') }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
   <script type="module" src="{{ url_for('static', filename='app.js') }}"></script>
   <link rel="stylesheet" href="/static/workspace.css">
 </head>
-<body data-account="{{ g.user.id }}">
+<body {% if config.DESKTOP %}data-desktop{% endif %} data-account="{{ g.user.id }}">
   <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-14 4h3m4 0h3m-10 3h3"/></symbol>

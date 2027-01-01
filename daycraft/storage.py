@@ -99,11 +99,14 @@ def initialize(path):
     with connect(path) as db:
         db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 4:
+        if version > 5:
             raise RuntimeError("This database requires a newer version of Daycraft.")
-        if version < 4:
+        if version < 5:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
-                backup = Path(str(path) + (".pre-v3" if version < 3 else ".pre-v3.1"))
+                backup = Path(
+                    str(path)
+                    + (".pre-v3" if version < 3 else ".pre-v3.1" if version == 3 else ".pre-v4")
+                )
                 if not backup.exists():
                     temporary = backup.with_suffix(".pending")
                     target = sqlite3.connect(temporary)
@@ -112,10 +115,8 @@ def initialize(path):
                     finally:
                         target.close()
                     temporary.replace(backup)
-            db.executescript(
-                "BEGIN IMMEDIATE;\n"
-                + SCHEMA
-                + """
+            upgrade = (
+                """
                 ALTER TABLE areas ADD COLUMN position INTEGER;
                 WITH ordering AS (
                     SELECT id, row_number() OVER (ORDER BY name COLLATE NOCASE, id) AS pos FROM areas
@@ -125,7 +126,40 @@ def initialize(path):
                     UPDATE areas SET position=(SELECT coalesce(max(position),0)+1 FROM areas)
                     WHERE id=NEW.id;
                 END;
-                PRAGMA user_version = 4;
+            """
+                if version < 4
+                else ""
+            )
+            db.executescript(
+                "BEGIN IMMEDIATE;\n"
+                + SCHEMA
+                + upgrade
+                + """
+                CREATE TABLE identities(kind TEXT, local INTEGER, uuid TEXT UNIQUE NOT NULL, PRIMARY KEY(kind,local));
+                INSERT INTO identities SELECT 'area',id,lower(hex(randomblob(16))) FROM areas;
+                CREATE TRIGGER identify_area AFTER INSERT ON areas BEGIN
+                    INSERT INTO identities VALUES('area', NEW.id, lower(hex(randomblob(16))));
+                END;
+                INSERT INTO identities SELECT 'project',id,lower(hex(randomblob(16))) FROM projects;
+                CREATE TRIGGER identify_project AFTER INSERT ON projects BEGIN
+                    INSERT INTO identities VALUES('project', NEW.id, lower(hex(randomblob(16))));
+                END;
+                INSERT INTO identities SELECT 'task',id,lower(hex(randomblob(16))) FROM tasks;
+                CREATE TRIGGER identify_task AFTER INSERT ON tasks BEGIN
+                    INSERT INTO identities VALUES('task', NEW.id, lower(hex(randomblob(16))));
+                END;
+                INSERT INTO identities SELECT 'habit',id,lower(hex(randomblob(16))) FROM items;
+                CREATE TRIGGER identify_habit AFTER INSERT ON items BEGIN
+                    INSERT INTO identities VALUES('habit', NEW.id, lower(hex(randomblob(16))));
+                END;
+                CREATE TRIGGER forget_habit AFTER DELETE ON items BEGIN
+                    DELETE FROM identities WHERE kind='habit' AND local=OLD.id;
+                END;
+                CREATE TABLE preferences(name TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE devices(id TEXT PRIMARY KEY, owner INTEGER, name TEXT, token TEXT UNIQUE, checkpoint TEXT, journal BLOB, last_sync TEXT);
+                CREATE TABLE pairing(token TEXT PRIMARY KEY, owner INTEGER, expires INTEGER);
+                CREATE TABLE companion(id INTEGER PRIMARY KEY CHECK(id=1), address TEXT, device TEXT, checkpoint TEXT, base BLOB, last_sync TEXT);
+                PRAGMA user_version = 5;
                 COMMIT;
             """
             )

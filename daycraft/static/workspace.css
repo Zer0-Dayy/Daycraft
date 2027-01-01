@@ -671,3 +671,22 @@ progress::-webkit-progress-value {
     display: flex;
   }
 }
+.server-line {
+  display: flex;
+  gap: 8px;
+}
+.server-line input { min-width: 0; flex: 1; }
+.transfer-list { display: grid; gap: 12px; }
+.transfer-list > div, #backup-summary {
+  background: var(--solid);
+  padding: 12px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.transfer-list pre {
+  white-space: pre-wrap;
+  max-height: 180px;
+  overflow: auto;
+  font-size: .82rem;
+}
+#pairing-code { font: bold 1rem monospace; letter-spacing: .08em; color: var(--focus); }

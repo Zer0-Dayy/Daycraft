@@ -26,7 +26,7 @@ export function setupBuilder(onSchedule, notify) {
   let ignoreClick = false;
 
   try {
-    const previous = localStorage.getItem(zoomPreference);
+    const previous = document.documentElement.dataset.zoom || localStorage.getItem(zoomPreference);
     if ([...zoom.options].some((option) => option.value === previous)) zoom.value = previous;
   } catch {
     // The default zoom still works when browser storage is blocked.
@@ -206,6 +206,7 @@ export function setupBuilder(onSchedule, notify) {
     render();
     timetable.scrollLeft = anchor * timetable.querySelector(".timeline-track").clientWidth;
     try {
+      write("/api/preferences","PUT",{zoom:zoom.value}).catch(e=>notify(e.message,true));
       localStorage.setItem(zoomPreference, zoom.value);
     } catch {
       // The zoom still applies for the current page.

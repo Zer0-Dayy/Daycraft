@@ -484,6 +484,7 @@ function setThemeControl() {
 byId("theme-toggle").addEventListener("click", () => {
   const theme = document.documentElement.dataset.theme === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = theme;
+  write("/api/preferences","PUT",{theme}).catch(e=>notify(e.message,true));
   try {
     localStorage.setItem("daycraft-theme", theme);
   } catch {
@@ -536,7 +537,7 @@ document.addEventListener("visibilitychange", () => {
     if (view === "home") { loadSchedule(); renderLive(); }
   }
 });
-setInterval(() => {
+if (!document.body.hasAttribute("data-desktop")) setInterval(() => {
   if (!document.hidden && !checking && !savingHabit) {
     loadDashboard();
     if (view === "home") { loadSchedule(); renderLive(); }
@@ -552,5 +553,14 @@ function minuteTick() {
 }
 minuteTick();
 setThemeControl();
+// Carry v3 browser-only settings into the first portable backup.
+try {
+  const current = document.documentElement.dataset;
+  const prefs = {};
+  if (!current.preferred && localStorage.getItem("daycraft-theme")) prefs.theme = current.theme;
+  const oldZoom = localStorage.getItem("daycraft-builder-zoom");
+  if (!current.zoom && ["0","100","150","200"].includes(oldZoom)) prefs.zoom = oldZoom;
+  if (Object.keys(prefs).length) write("/api/preferences", "PUT", prefs).catch(e=>notify(e.message,true));
+} catch { /* Local storage is optional. */ }
 syncView();
 if (view !== "projects" && view !== "settings") loadDashboard();

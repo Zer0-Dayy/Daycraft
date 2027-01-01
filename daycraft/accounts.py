@@ -37,7 +37,11 @@ def register(app):
     setup = primary.with_name("setup-code.txt")
     with storage.connect(primary) as db:
         db.execute("BEGIN IMMEDIATE")
-        if not db.execute("SELECT 1 FROM accounts").fetchone() and not setup.exists():
+        if app.config.get("DESKTOP"):
+            db.execute(
+                "INSERT OR IGNORE INTO accounts VALUES(1,'Local','!',?)", (app.config["TIMEZONE"],)
+            )
+        elif not db.execute("SELECT 1 FROM accounts").fetchone() and not setup.exists():
             with os.fdopen(os.open(setup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as file:
                 file.write(secrets.token_urlsafe(18) + "\n")
         for row in db.execute("SELECT id FROM accounts WHERE id>1"):
@@ -45,6 +49,23 @@ def register(app):
 
     @app.before_request
     def identify():
+        if app.config.get("DESKTOP"):
+            if request.host != app.config["LOCAL_HOST"]:
+                abort(403)
+            if request.endpoint == "index" and secrets.compare_digest(
+                request.args.get("open", ""), app.config["LOCAL_KEY"]
+            ):
+                from flask import redirect
+
+                response = redirect("/")
+                response.set_cookie(
+                    "dc_local", app.config["LOCAL_KEY"], httponly=True, samesite="Strict"
+                )
+                return response
+            if not secrets.compare_digest(request.cookies.get("dc_local", ""), app.config["LOCAL_KEY"]):
+                abort(403)
+            if request.endpoint in ("login", "logout", "invite", "signup"):
+                abort(404)
         if request.endpoint in ("static", "health"):
             return
         if request.method not in ("GET", "HEAD", "OPTIONS"):
@@ -53,6 +74,8 @@ def register(app):
                 "X-Daycraft"
             ):
                 abort(403, "Open Daycraft directly to make changes.")
+        if request.endpoint in ("pair_device", "exchange"):
+            return
         g.token = digest(request.cookies.get("dc_session", ""))
         with storage.connect(primary) as db:
             g.user = db.execute(
@@ -60,6 +83,8 @@ def register(app):
                 JOIN sessions s ON a.id=s.user_id WHERE s.token=? AND s.expires>?""",
                 (g.token, time.time()),
             ).fetchone()
+            if app.config.get("DESKTOP"):
+                g.user = db.execute("SELECT id,username,timezone FROM accounts WHERE id=1").fetchone()
             if request.endpoint in ("login", "signup"):
                 return
             if not g.user:
@@ -174,6 +199,8 @@ def register(app):
                     "UPDATE accounts SET password=? WHERE id=?", (generate_password_hash(password), uid)
                 )
                 db.execute("DELETE FROM sessions WHERE user_id=? AND token!=?", (uid, g.token))
+                db.execute("DELETE FROM devices WHERE owner=?", (uid,))
+                db.execute("DELETE FROM pairing WHERE owner=?", (uid,))
             db.execute("UPDATE accounts SET username=?,timezone=? WHERE id=?", (name, zone, uid))
             if photo is not None:
                 table = "main.avatar" if uid == 1 else "planner.avatar"

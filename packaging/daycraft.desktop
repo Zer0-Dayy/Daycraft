@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Daycraft
+Comment=Plan your day, projects and habits offline
+Icon=io.github.Zer0Dayy.Daycraft
+Exec=/usr/bin/daycraft
+Terminal=false
+Categories=Office;ProjectManagement;
+StartupNotify=true

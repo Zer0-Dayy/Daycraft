@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: "22"
       - run: node --test tests/*.test.mjs
@@ -52,3 +52,19 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ghcr.io/zer0-dayy/daycraft:${{ github.ref_name }}
+
+  installer:
+    if: github.ref == 'refs/tags/v4.0.0'
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and attach the Ubuntu installer to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          packaging/build-deb.sh
+          (cd dist && sha256sum *.deb > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title 'Daycraft 4.0.0' --notes-file packaging/release.md dist/*.deb dist/SHA256SUMS

@@ -1,5 +1,5 @@
 try {
-  if (localStorage.getItem("daycraft-theme") === "light") {
+  if ((document.documentElement.dataset.preferred || localStorage.getItem("daycraft-theme")) === "light") {
     document.documentElement.dataset.theme = "light";
     document.querySelector('meta[name="theme-color"]').content = "#f1f2ef";
   }

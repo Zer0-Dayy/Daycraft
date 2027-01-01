@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from flask import Flask, g, render_template, request
+from flask import abort, Flask, g, render_template, request
 from werkzeug.exceptions import HTTPException
 
 from . import schedule, storage
@@ -83,13 +83,20 @@ def create_app(config=None):
     ZoneInfo(app.config["TIMEZONE"])
     database = app.config["DATABASE"]
     Path(database).parent.mkdir(parents=True, exist_ok=True)
+    from . import backups
+
+    backups.guard(app, Path(database))
     storage.initialize(database)
 
     from . import accounts, projects, recovery
 
+    from . import sync
+
     accounts.register(app)
+    sync.register(app, Path(database))
     projects.register(app)
     recovery.register(app)
+    backups.register(app, Path(database))
 
     def today():
         return app.config["NOW"]().astimezone(g.zone).date()
@@ -106,8 +113,19 @@ def create_app(config=None):
     @app.get("/")
     def index():
         with storage.connect(g.database) as db:
+            prefs = dict(db.execute("SELECT name,value FROM preferences"))
             avatar = bool(db.execute("SELECT 1 FROM avatar").fetchone())
-        return render_template("index.html", colors=schedule.COLORS, avatar=avatar)
+        return render_template("index.html", colors=schedule.COLORS, avatar=avatar, prefs=prefs)
+
+    @app.put("/api/preferences")
+    def preferences():
+        values = json_body()
+        with storage.connect(g.database) as db:
+            for k, v in values.items():
+                if v not in {"zoom": ("0", "100", "150", "200"), "theme": ("light", "dark")}.get(k, ()):
+                    abort(400)
+                db.execute("INSERT OR REPLACE INTO preferences VALUES(?,?)", (k, v))
+        return "", 204
 
     @app.get("/health")
     def health():
