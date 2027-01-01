@@ -108,7 +108,7 @@
   padding: 6px 12px;
 }
 .flow-controls [aria-pressed="true"],
-.area-tabs [aria-pressed="true"] {
+.area-tabs > [aria-pressed="true"] {
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -478,7 +478,8 @@ progress::-webkit-progress-value {
 .project-summary > div {
   min-width: 0;
 }
-.area-tabs .button {
+.area-tabs .button,
+.area-preview .button {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -530,10 +531,35 @@ progress::-webkit-progress-value {
   padding-inline: 6px 10px;
   min-width: 0;
 }
-.area-tab:has([aria-pressed="true"]),
-.area-tab:has([aria-pressed="true"]) button {
+.area-tab:has([aria-pressed="true"]) {
   background: var(--accent);
   color: var(--accent-ink);
+}
+.area-tab:has([aria-pressed="true"]) button {
+  background: transparent;
+  border-color: transparent;
+  color: inherit;
+}
+.area-tab.area-placeholder {
+  background: color-mix(in srgb, var(--focus) 9%, transparent);
+  outline: 1px dashed var(--focus);
+  outline-offset: -1px;
+}
+.area-placeholder > * {
+  visibility: hidden;
+}
+.area-preview {
+  position: fixed;
+  inset: 0 auto auto 0;
+  z-index: 1000;
+  pointer-events: none;
+  box-shadow: 0 8px 22px #0004, 0 0 0 1px var(--focus);
+  will-change: transform;
+}
+.area-tabs:has(.area-placeholder),
+.area-tabs:has(.area-placeholder) * {
+  cursor: grabbing;
+  user-select: none;
 }
 .grip {
   touch-action: none;
@@ -553,12 +579,6 @@ progress::-webkit-progress-value {
 }
 .dragging {
   opacity: 0.55;
-}
-.area-tab[data-drop="before"] {
-  box-shadow: -3px 0 var(--focus);
-}
-.area-tab[data-drop="after"] {
-  box-shadow: 3px 0 var(--focus);
 }
 .task-row[data-drop="before"] {
   box-shadow: 0 -3px var(--focus);

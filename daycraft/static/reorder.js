@@ -39,9 +39,10 @@ export function grip(node, id, name, getOrder, save, horizontal = false) {
     move(items, items.indexOf(node) + step);
   };
   handle.onpointerdown = (e) => {
-    if (e.button !== 0 || !e.isPrimary) return;
-    handle.setPointerCapture(e.pointerId);
+    if (e.button !== 0 || !e.isPrimary || node.parentNode.querySelector(".area-placeholder")) return;
     const items = siblings();
+    if (horizontal) return dragArea(e, node, items, move);
+    handle.setPointerCapture(e.pointerId);
     const from = items.indexOf(node);
     let target = from,
       frame,
@@ -81,4 +82,127 @@ export function grip(node, id, name, getOrder, save, horizontal = false) {
     }
     handle.onpointerup = handle.onlostpointercapture = finish;
   };
+}
+
+// Capture on the strip so moving the placeholder never interrupts the pointer stream.
+function dragArea(start, node, items, move) {
+  const strip = node.parentElement;
+  const from = items.indexOf(node);
+  const slots = items.map((item) => item.getBoundingClientRect());
+  const origin = slots[from];
+  const scroll = window.scrollY;
+  const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const listeners = new AbortController();
+  const options = { signal: listeners.signal };
+  let preview,
+    frame,
+    target = from,
+    pointer = start;
+
+  function shift(to) {
+    if (to === target) return;
+    const before = items.map((item) => item.getBoundingClientRect());
+    const others = items.filter((item) => item !== node);
+    strip.insertBefore(node, others[to] || others.at(-1).nextSibling);
+    target = to;
+    if (!animate) return;
+    for (const item of others) item.getAnimations().forEach((animation) => animation.cancel());
+    const after = items.map((item) => item.getBoundingClientRect());
+    items.forEach((item, i) => {
+      const dx = before[i].left - after[i].left;
+      const dy = before[i].top - after[i].top;
+      if (item !== node && (dx || dy)) {
+        item.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], {
+          duration: 160,
+          easing: "ease-out",
+        });
+      }
+    });
+  }
+
+  function draw() {
+    const x = pointer.clientX;
+    const y = pointer.clientY;
+    const left = origin.left + x - start.clientX;
+    const top = origin.top + y - start.clientY;
+    preview.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    // Use the original slots, so sliding tabs cannot trigger another swap.
+    const pageY = y + window.scrollY - scroll;
+    const to = slots.findIndex(
+      (r) => x >= r.left - 2 && x <= r.right + 2 && pageY >= r.top - 2 && pageY <= r.bottom + 2,
+    );
+    if (to >= 0) shift(to);
+  }
+
+  function track() {
+    if (!strip.isConnected) return finish();
+    draw();
+    const y = pointer.clientY;
+    if (y < 45 || y > innerHeight - 45) window.scrollBy(0, y < 45 ? -10 : 10);
+    frame = requestAnimationFrame(track);
+  }
+
+  async function finish(event) {
+    listeners.abort();
+    cancelAnimationFrame(frame);
+    if (strip.hasPointerCapture(start.pointerId)) strip.releasePointerCapture(start.pointerId);
+    if (!preview) return;
+    if (event?.type === "pointerup") {
+      pointer = event;
+      draw();
+    } else {
+      shift(from);
+    }
+    const drop = node.getBoundingClientRect();
+    if (animate && strip.isConnected) {
+      const landing = preview.animate(
+        [
+          { transform: preview.style.transform },
+          { transform: `translate3d(${drop.left}px, ${drop.top}px, 0)`, boxShadow: "none" },
+        ],
+        { duration: 130, easing: "ease-out" },
+      );
+      await landing.finished.catch(() => {});
+    }
+    preview.remove();
+    node.classList.remove("area-placeholder");
+    if (strip.isConnected && target !== from) move(items, target);
+  }
+
+  strip.setPointerCapture(start.pointerId);
+  strip.addEventListener(
+    "pointermove",
+    (event) => {
+      if (event.pointerId !== start.pointerId) return;
+      pointer = event;
+      if (preview || Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 4) return;
+      preview = node.cloneNode(true);
+      preview.inert = true;
+      preview.removeAttribute("data-sort-id");
+      preview.classList.add("area-preview");
+      preview.style.width = origin.width + "px";
+      preview.style.height = origin.height + "px";
+      document.body.append(preview);
+      node.classList.add("area-placeholder");
+      track();
+    },
+    options,
+  );
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    strip.addEventListener(
+      type,
+      (event) => {
+        if (event.pointerId === start.pointerId) finish(event);
+      },
+      options,
+    );
+  }
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key === "Escape") finish();
+    },
+    options,
+  );
+  window.addEventListener("blur", finish, options);
 }

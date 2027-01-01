@@ -343,18 +343,18 @@ function renderLibrary(habits) {
       ),
       element("div", "library-actions",
         iconButton("pencil", "Edit " + habit.title, () => openHabit(habit)),
-        iconButton("archive", "Archive " + habit.title, () => archiveHabit(habit)),
+        iconButton("delete", "Delete " + habit.title, () => deleteHabit(habit)),
       ),
     ));
   }
   library.replaceChildren(list);
 }
 
-async function archiveHabit(habit) {
-  if (!window.confirm("Archive “" + habit.title + "”? It will stop appearing on upcoming days.")) return;
+async function deleteHabit(habit) {
+  if (!window.confirm("Delete “" + habit.title + "” and all its check-ins from Flow State? This cannot be undone.")) return;
   try {
-    await write("/api/items/" + habit.id + "/archive", "POST", { revision: habit.revision });
-    notify("Habit archived.");
+    await write("/api/items/" + habit.id, "DELETE", { revision: habit.revision });
+    notify("Habit deleted.");
   } catch (error) {
     notify(error.message, true);
   } finally {

@@ -106,6 +106,30 @@ class TrackerTest(unittest.TestCase):
         self.assertFalse(tomorrow["completed"])
         self.assertEqual(self.complete(item, "2026-12-29", True).status_code, 400)
 
+    def test_delete_habit_removes_all_versions_and_checkins_only_for_that_habit(self):
+        day = "2026-12-28"
+        habit = self.create_item()
+        other = self.create_item(title="Walk")
+        self.complete(habit, day, True)
+        self.complete(other, day, True)
+        self.now = datetime(2026, 12, 29, 9, tzinfo=timezone.utc)
+        url = f"/api/items/{habit['id']}"
+        updated = self.client.put(url, json={**habit, "title": "Updated"}).json
+        self.complete(updated, "2026-12-29", True)
+        stale = self.client.delete(url, json={"revision": habit["revision"]})
+        self.assertEqual(stale.status_code, 409)
+        self.assertEqual(self.dashboard()["progress"][day], {"done": 2, "total": 2})
+        body = {"revision": updated["revision"]}
+        self.assertEqual(self.client.delete(url, json=body).status_code, 204)
+        self.assertEqual(self.client.delete(url, json=body).status_code, 404)
+        self.client = signed_in(self.config)
+        self.assertEqual(self.dashboard()["progress"][day], {"done": 1, "total": 1})
+        self.assertEqual(self.dashboard()["activity"], {day: 1})
+        self.assertEqual(self.client.get("/api/items").json["items"], [other])
+        with storage.connect(self.config["DATABASE"]) as db:
+            for table in ("items", "occurrences", "item_versions"):
+                self.assertEqual(db.execute(f"SELECT count(*) FROM {table}").fetchone()[0], 1)
+
     def test_edit_and_archive_preserve_recorded_dates(self):
         day = "2026-12-28"
         original = self.create_item(frequency="weekly", weekdays=[0, 4], steps=["Old step"])

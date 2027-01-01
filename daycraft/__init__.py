@@ -197,7 +197,8 @@ def create_app(config=None):
         return definition
 
     @app.post("/api/items/<int:item_id>/archive")
-    def archive_item(item_id):
+    @app.delete("/api/items/<int:item_id>")
+    def remove_item(item_id):
         body = json_body()
         current_day = today().isoformat()
         with storage.connect(g.database) as db:
@@ -206,8 +207,14 @@ def create_app(config=None):
             if definition is None:
                 return {"error": "This habit is no longer active."}, 404
             if body.get("revision") != definition["revision"]:
-                return {"error": "This habit changed in another tab. Review it before archiving."}, 409
-            storage.save_version(db, item_id, current_day, definition, archived=True)
+                return {"error": "This habit changed in another tab. Refresh and try again."}, 409
+            if request.method == "DELETE":
+                db.execute("DELETE FROM occurrences WHERE item_id=?", (item_id,))
+                db.execute("DELETE FROM item_versions WHERE item_id=?", (item_id,))
+                db.execute("DELETE FROM items WHERE id=?", (item_id,))
+            else:
+                # Older clients still offer Archive and promise to preserve history.
+                storage.save_version(db, item_id, current_day, definition, archived=True)
         return "", 204
 
     @app.put("/api/days/<day>/items/<int:item_id>")
