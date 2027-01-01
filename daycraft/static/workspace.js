@@ -1,7 +1,9 @@
+import { grip } from "./reorder.js";
 import { api, byId, element as el, iconButton, saveWithImage, write } from "./ui.js";
 import { setupSettings } from "./settings.js";
 
 const states = { idea: "Idea", planned: "Planned", in_progress: "In progress", completed: "Completed" };
+const badge = (p) => el("span", "state-badge " + p.state, states[p.state]);
 const statuses = {
   not_started: "Not started",
   planned: "Planned",
@@ -184,12 +186,12 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       project ? project.area_id : selectedArea === "none" ? "" : selectedArea,
     );
     const description = input(project?.description, false, "textarea");
-    const status = select(Object.entries(states), project?.state || "in_progress");
+
     const cover = input("", false, "file");
     cover.accept = "image/png,image/jpeg,image/webp";
     const fields = [
       label("Project name", name),
-      pair(label("Area", area), label("Status", status)),
+      label("Area", area),
       label("Description", description),
       label("Cover picture", cover),
     ];
@@ -202,7 +204,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
         savedId ? "PUT" : "POST",
         {
           name: name.value,
-          state: status.value,
+
           description: description.value,
           area_id: Number(area.value) || null,
           clear_cover: clear.checked,
@@ -337,21 +339,81 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     } else updated.status = checked ? "done" : "not_started";
     change(() => write("/api/tasks/" + task.id, "PUT", updated));
   }
-  function move(task, delta, home) {
-    const ids = home ? currentIds() : projectTasks(task.project_id).map((t) => t.id);
-    const visible = home
-      ? ids
-      : projectTasks(task.project_id)
-          .filter((t) => (showDone || t.status !== "done") && matches(t, listFilter.toLowerCase()))
-          .map((t) => t.id);
-    const other = visible[visible.indexOf(task.id) + delta];
-    if (!other) return;
-    const a = ids.indexOf(task.id),
-      b = ids.indexOf(other);
-    [ids[a], ids[b]] = [ids[b], ids[a]];
-    change(() =>
-      home ? savePlan(ids) : write("/api/projects/" + task.project_id + "/order", "PUT", { ids }),
-    );
+  function moveToday(task, delta) {
+    const ids = currentIds();
+    const index = ids.indexOf(task.id);
+    if (index < 0 || !ids[index + delta]) return;
+    ids.splice(index, 1);
+    ids.splice(index + delta, 0, task.id);
+    change(() => savePlan(ids));
+  }
+  const drafts = new Map();
+  function quickEntry(project) {
+    const field = input(drafts.get(project.id) || "", false, "textarea");
+    field.rows = 1;
+    field.placeholder = "New task · type or paste a list";
+    field.setAttribute("aria-label", "New task");
+    const add = button("Add", submit, "primary");
+    const feedback = el("div", "quick-feedback");
+    feedback.setAttribute("role", "status");
+    const lines = () =>
+      field.value
+        .split(/\r?\n/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+    field.oninput = () => {
+      drafts.set(project.id, field.value);
+      const count = lines().length;
+      field.rows = Math.min(6, field.value.split("\n").length);
+      add.textContent = count > 1 ? "Add " + count + " tasks" : "Add";
+      add.disabled = !count;
+      feedback.replaceChildren();
+    };
+    field.oninput();
+    field.onkeydown = (e) => {
+      if (e.isComposing || field.readOnly) return;
+      if (e.key === "Escape") {
+        field.value = "";
+        field.oninput();
+      }
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    };
+    async function submit() {
+      if (add.disabled || field.readOnly) return;
+      field.readOnly = add.disabled = true;
+      try {
+        const titles = lines();
+        const { ids } = await write("/api/projects/" + project.id + "/tasks/batch", "POST", { titles });
+        drafts.delete(project.id);
+        if (location.hash !== "#projects/" + project.id) return;
+        listFilter = "";
+        await enter();
+        const next = byId("quick-task");
+        if (!next) return;
+        const editor = next.querySelector("textarea");
+        editor.value = "";
+        editor.oninput();
+        editor.focus({ preventScroll: true });
+        next.querySelector(".quick-feedback").append(
+          ids.length === 1 ? "Task added" : "Added " + ids.length + " tasks",
+          button(
+            "View",
+            () => projectsView.querySelector('[data-sort-id="' + ids[0] + '"] .grip')?.focus(),
+            "quiet",
+          ),
+        );
+      } catch (e) {
+        field.readOnly = add.disabled = false;
+        feedback.textContent = e.message;
+        field.focus();
+      }
+    }
+    const block = el("div", "quick-task", el("div", "quick-line", field, add), feedback);
+    block.id = "quick-task";
+    return block;
   }
   function taskRow(task, home = false) {
     const box = check(task.status === "done", task.title, (on) => toggle(task, on));
@@ -361,7 +423,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     const meta = [
       home && task.project,
       task.carried && "Carried over",
-      !home && statuses[task.status],
+      !home && task.status !== "not_started" && statuses[task.status],
       deadline(task, home ? dashboard.today : state.today),
       task.priority != null && ["Low", "Medium", "High"][task.priority],
       task.steps.length && count + "/" + task.steps.length + " steps",
@@ -382,9 +444,22 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
           change(() => savePlan([...currentIds(), task.id]), "Added to Today."),
         ),
       );
+    if (home)
+      controls.append(
+        iconButton("up", "Move up", () => moveToday(task, -1)),
+        iconButton("down", "Move down", () => moveToday(task, 1)),
+      );
+    else if (active(task) && task.status !== "in_progress") {
+      const start = button(
+        "▷",
+        () => change(() => write("/api/tasks/" + task.id, "PUT", { ...task, status: "in_progress" })),
+        "quiet start",
+      );
+      start.title = "Start task";
+      start.setAttribute("aria-label", start.title);
+      controls.append(start);
+    }
     controls.append(
-      iconButton("up", "Move up", () => move(task, -1, home)),
-      iconButton("down", "Move down", () => move(task, 1, home)),
       iconButton("pencil", "Edit task", async () => {
         try {
           if (home) await fetchState();
@@ -410,6 +485,27 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
         controls,
       ),
     );
+    if (!home) {
+      const line = row.querySelector(".task-line");
+      const more = button(
+        "•••",
+        () => {
+          const shown = line.classList.toggle("show-tools");
+          more.setAttribute("aria-expanded", shown);
+        },
+        "quiet more",
+      );
+      more.setAttribute("aria-label", "Actions for " + task.title);
+      more.setAttribute("aria-expanded", "false");
+      line.append(more);
+      grip(
+        row,
+        task.id,
+        task.title,
+        () => projectTasks(task.project_id).map((t) => t.id),
+        (data) => change(() => write("/api/projects/" + task.project_id + "/order", "PUT", data)),
+      );
+    }
     if (task.steps.length) {
       const steps = el("div", "checklist-steps");
       for (const step of task.steps)
@@ -471,7 +567,17 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
             "quiet",
           );
           tab.setAttribute("aria-pressed", String(id) === selectedArea);
-          return tab;
+          if (typeof id !== "number") return tab;
+          const wrapper = el("div", "area-tab", tab);
+          grip(
+            wrapper,
+            id,
+            name,
+            () => state.areas.map((a) => a.id),
+            (data) => change(() => write("/api/areas/order", "PUT", data)),
+            true,
+          );
+          return wrapper;
         }),
       );
       const area = state.areas.find((a) => String(a.id) === selectedArea);
@@ -482,9 +588,9 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
         if (selectedArea && selectedArea !== String(p.area_id ?? "none")) continue;
         const tasks = projectTasks(p.id);
         if (term && !p.name.toLowerCase().includes(term) && !tasks.some((t) => matches(t, term))) continue;
-        const done = tasks.filter((t) => t.status === "done").length;
+        const done = p.done;
         const progress = el("progress");
-        progress.max = tasks.length || 1;
+        progress.max = p.total || 1;
         progress.value = done;
         progress.setAttribute("aria-label", "Project progress");
         const cover = el("div", "cover color-" + (p.id % 5), p.name.slice(0, 1).toUpperCase());
@@ -506,12 +612,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
             el("div", "eyebrow", title),
             el("h2", "", p.name),
             progress,
-            el(
-              "div",
-              "card-meta",
-              el("span", "", states[p.state]),
-              el("span", "", done + " / " + tasks.length + " done"),
-            ),
+            el("div", "card-meta", badge(p), el("span", "", done + " / " + p.total + " done")),
           ),
         );
         link.href = "#projects/" + p.id;
@@ -568,10 +669,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       "header",
       "page-heading",
       el("div", "", back, el("h1", "", project.name)),
-      actions(
-        button("Edit project", () => editProject(project)),
-        button("+ New task", () => editTask(project.id), "primary"),
-      ),
+      actions(button("Edit project", () => editProject(project))),
     );
     const query = input(listFilter, false, "search");
     query.placeholder = "Search tasks or tags";
@@ -614,14 +712,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
         "div",
         "",
         el("h2", "", area?.name || "Uncategorized"),
-        hint(
-          states[project.state] +
-            " · " +
-            tasks.filter((t) => t.status === "done").length +
-            " of " +
-            tasks.length +
-            " done",
-        ),
+        el("div", "project-count", badge(project), hint(project.done + " of " + project.total + " done")),
         hint(project.description),
       ),
     );
@@ -637,7 +728,14 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       el(
         "section",
         "panel",
-        el("header", "panel-heading", query, el("label", "step-label", toggle, "Show completed")),
+        el(
+          "header",
+          "panel-heading",
+          el("h2", "", "Tasks · " + project.total),
+          query,
+          el("label", "step-label", toggle, "Show completed"),
+        ),
+        quickEntry(project),
         list,
       ),
       button("Delete project", () => deleteProject(project), "quiet danger"),

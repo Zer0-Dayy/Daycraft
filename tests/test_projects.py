@@ -63,6 +63,48 @@ class PlannerTest(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 204, r.json if r.status_code != 204 else None)
 
+    def test_project_state_tracks_eligible_tasks(self):
+        def state():
+            return self.workspace()["projects"][0]["state"]
+
+        self.assertEqual(state(), "idea")
+        first = self.task()
+        second = self.task()
+        self.assertEqual(state(), "planned")
+        first = self.update(dict(first, status="done"))
+        self.assertEqual(state(), "in_progress")
+        second = self.update(dict(second, status="done"))
+        self.assertEqual(state(), "completed")
+        second = self.update(dict(second, status="not_started"))
+        self.assertEqual(state(), "in_progress")
+        self.update(dict(second, status="cancelled"))
+        self.assertEqual(state(), "completed")
+        self.update(dict(first, status="archived"))
+        self.assertEqual(state(), "idea")
+        task = self.task(2)
+        task["steps"][0]["done"] = True
+        self.update(task)
+        self.assertEqual(state(), "in_progress")
+
+    def test_quick_add_and_saved_order(self):
+        url = f"/api/projects/{self.project}"
+        batch = url + "/tasks/batch"
+        response = self.client.post(batch, json={"titles": ["One", "Two"]})
+        self.assertEqual(response.status_code, 201)
+        ids = response.json["ids"]
+        self.assertEqual(self.client.post(batch, json={"titles": ["Three", " "]}).status_code, 400)
+        self.assertEqual([t["title"] for t in self.workspace()["tasks"]], ["One", "Two"])
+        self.assertFalse(self.dashboard()["tasks"])
+        other = self.client.post("/api/areas", json={"name": "Art"}).json["id"]
+        for endpoint, previous in [(url + "/order", ids), ("/api/areas/order", [self.area, other])]:
+            body = {"previous": previous, "ids": previous[::-1]}
+            self.assertEqual(self.client.put(endpoint, json=body).status_code, 204)
+            self.assertEqual(self.client.put(endpoint, json=body).status_code, 409)
+        self.client = signed_in(self.config)
+        workspace = self.workspace()
+        self.assertEqual([a["id"] for a in workspace["areas"]], [other, self.area])
+        self.assertEqual([t["id"] for t in workspace["tasks"]], ids[::-1])
+
     def test_rollover_offline_combined_and_finalized_history(self):
         task = self.task(4)
         self.assertFalse(self.dashboard()["tasks"])  # overdue is only a suggestion

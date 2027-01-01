@@ -1,4 +1,4 @@
-# Daycraft 3.0
+# Daycraft 3.1
 
 A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. Runs in one Docker container with SQLite on AMD64 or ARM64.
 
@@ -7,21 +7,21 @@ A private daily planner for CasaOS with a repeating weekly timetable, project ta
 Use port **3000** for the host, container and Web UI. Keep the host folder **/DATA/AppData/daycraft-v2** mounted at **/data**. A new installation also uses this folder so the same Compose file works for upgrades. Use a trusted private network or an HTTPS gateway. Do not expose the HTTP port directly to the internet.
 
 1. For an upgrade, stop Daycraft first and copy its entire data folder to a separate backup location. Keep any custom data mount you already use. Never run two copies on the same folder.
-2. Load the supplied AMD64 image on an x86-64 server, or build the image from the source directory on either supported architecture. The commands below work before a registry release is published.
-3. In CasaOS, open **Custom Install → Import** and paste the supplied Compose file. For an existing tile, update the image, port mappings, Web UI port and tag while keeping its data folder. Use the local image with pulling disabled. Alternatively run Docker Compose directly. Choose one method.
+2. Pull the published image using the command below, or build it locally.
+3. In CasaOS, open **Custom Install → Import** and paste the contents of `compose.yaml`. For an existing tile, update the image tag and keep the data folder and port mappings.
 4. Visit `http://YOUR_CASAOS_IP:3000`. Read the one-time code on the host and use it to create the first administrator account. This user owns the existing timetable, palette, habits and Flow State. The setup file disappears after signup.
 5. Use **Settings → Create invitation** to generate a single-use link valid for 24 hours. Open it while signed out, in a separate browser profile or in a private window. Each invited account gets an independent planner.
 
-Load the AMD64 package with
+Pull the image for your architecture with
 
 ```bash
-sudo docker load -i daycraft-v3.0.0-linux-amd64.tar.gz
+sudo docker pull ghcr.io/zer0-dayy/daycraft:v3.1.0
 ```
 
 Or build locally from the extracted source directory with
 
 ```bash
-sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.0.0 .
+sudo docker build -t ghcr.io/zer0-dayy/daycraft:v3.1.0 .
 ```
 
 To launch from the terminal instead of CasaOS Custom Install, run the following in the directory containing compose.yaml.
@@ -50,6 +50,10 @@ In **Settings → Import from Tududi**, choose a recovery ZIP or select **databa
 
 ## Use Daycraft
 
+- **Quick entry** Type a title and press Enter. Paste up to 500 lines and select Add to append them in order. Shift+Enter adds a line. Escape clears the draft. Hover or focus a task for Today, Start, Edit and Delete, or tap ••• on touch screens.
+- **Project status** Empty projects are Ideas. Adding tasks makes them Planned. Starting a task, checking a step or finishing some work moves them to In Progress. Completing every task marks them Completed. Trash, archived and cancelled tasks are excluded.
+- **Ordering** Drag the grip on an Area or project task, or focus it and use arrow keys. Orders are saved per account. Filtered lists keep hidden tasks in their slots. Upgrades from 3.0 create a .pre-v3.1 backup per database.
+
 - **Home** shows this week from Monday to Sunday, with today highlighted. On desktop the whole time range fits across the timetable. On phones you can scroll sideways to see more hours. Select a block to read its exact start, end, and duration. **Now** and **Next** show your current activity, free time and upcoming plans in the tracker timezone.
 - **Schedule Builder** edits one repeating timetable for classes, study, workouts, and other plans. Adjust the daily hours and use **Zoom** for more editing room. Drag to move, drag an edge to resize, or hold the right mouse button and drag to duplicate. On touch screens, tap a block and choose **Duplicate**. Press Escape to cancel a drag. Overlaps trim or split earlier blocks. Confirm before replacing any fully covered blocks. Use **Undo** / **Redo** (Ctrl+Z / Ctrl+Y or Cmd+Z / Cmd+Shift+Z) for up to 50 changes in the draft. **Save schedule** publishes the draft to Home.
 - **Colors** includes 24 presets. In the block editor, pick a color or enter a six-digit hex value, then choose **Add color**. Select a saved swatch and choose **Remove** to forget it without recoloring existing blocks. Swatch changes join the draft and sync across devices on **Save schedule**.
@@ -65,7 +69,7 @@ In **Settings → Import from Tududi**, choose a recovery ZIP or select **databa
 
 The first account uses `/data/daycraft.sqlite3`. Additional planners use separate `daycraft.user-<id>.sqlite3` files. Accounts, invitation hashes and sessions live in the primary database. Images live in the owning planner. Set `DAYCRAFT_TZ` to the default IANA timezone for new users, initially `Africa/Tunis`. Each person can choose their own timezone under Settings.
 
-Before upgrading the original database, Daycraft saves a SQLite backup with the suffix `.pre-v3`. Back up the whole mounted folder with Daycraft stopped, including the primary database and all user files. To roll back, stop v3, retain its folder separately, restore the pre-upgrade folder into a clean location and point the prior image at that copy with its prior port settings. Changes made after the backup will remain in the v3 copy.
+Before upgrading the original database, Daycraft saves a SQLite backup with the suffix `.pre-v3.1` for 3.0 or `.pre-v3` for older versions. Back up the whole mounted folder with Daycraft stopped, including the primary database and all user files. To roll back, stop v3, retain its folder separately, restore the pre-upgrade folder into a clean location and point the prior image at that copy with its prior port settings. Changes made after the backup will remain in the v3 copy.
 
 ## Development
 

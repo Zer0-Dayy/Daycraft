@@ -242,13 +242,25 @@ def register(app):
     def workspace():
         with planner() as db:
             return {
-                "areas": [
-                    dict(r) for r in db.execute("SELECT * FROM areas ORDER BY name COLLATE NOCASE")
-                ],
+                "areas": [dict(r) for r in db.execute("SELECT * FROM areas ORDER BY position,id")],
                 "projects": [
                     dict(r)
-                    for r in db.execute("""SELECT id,area_id,name,description,state,cover IS NOT NULL AS picture,due,priority
-                     FROM projects ORDER BY name COLLATE NOCASE""")
+                    for r in db.execute("""WITH counts AS (
+                       SELECT project_id,count(*) total,sum(status='done') done,
+                              max(status='in_progress' OR EXISTS (
+                                SELECT 1 FROM json_each(steps) WHERE json_extract(value,'$.done')=1
+                              )) started
+                       FROM tasks WHERE trashed=0 AND status NOT IN ('archived','cancelled')
+                       GROUP BY project_id
+                     )
+                     SELECT id,area_id,name,description,cover IS NOT NULL AS picture,due,priority,
+                       coalesce(total,0) total,coalesce(done,0) done,
+                       CASE WHEN total IS NULL THEN 'idea'
+                            WHEN total=done THEN 'completed'
+                            WHEN started OR done>0 THEN 'in_progress'
+                            ELSE 'planned' END state
+                     FROM projects LEFT JOIN counts ON projects.id=counts.project_id
+                     ORDER BY name COLLATE NOCASE,id""")
                 ],
                 "tasks": [
                     decode(r)
@@ -296,18 +308,17 @@ def register(app):
             if area_id is not None:
                 require(db, "areas", area_id)
             name = text_field(body.get("name"), "Project", 500)
-            state = body.get("state", "in_progress")
             description = body.get("description", "")
-            if state not in STATES or not isinstance(description, str) or len(description) > 50000:
-                raise InvalidInput("Invalid project state or description.")
-            fields = (area_id, name, state, description)
+            if not isinstance(description, str) or len(description) > 50000:
+                raise InvalidInput("Invalid project description.")
+            fields = (area_id, name, description)
             if ident is None:
                 ident = db.execute(
-                    "INSERT INTO projects(area_id,name,state,description) VALUES(?,?,?,?)", fields
+                    "INSERT INTO projects(area_id,name,description) VALUES(?,?,?)", fields
                 ).lastrowid
             else:
                 db.execute(
-                    "UPDATE projects SET area_id=?,name=?,state=?,description=? WHERE id=?",
+                    "UPDATE projects SET area_id=?,name=?,description=? WHERE id=?",
                     (*fields, ident),
                 )
             if cover is not None or body.get("clear_cover") is True:
@@ -423,20 +434,50 @@ def register(app):
                     assign(db, g.day, task, pos)
         return "", 204
 
-    @app.put("/api/projects/<int:ident>/order")
-    def order(ident):
-        ids = payload().get("ids")
+    @app.post("/api/projects/<int:ident>/tasks/batch")
+    def batch(ident):
+        request.max_content_length = 4 * 1024**2
+        titles = payload().get("titles")
+        if not isinstance(titles, list) or not 1 <= len(titles) <= 500:
+            raise InvalidInput("Enter between 1 and 500 tasks.")
+        titles = [text_field(t, "Task", 1000) for t in titles]
         with planner() as db:
-            existing = {
-                r[0]
-                for r in db.execute("SELECT id FROM tasks WHERE project_id=? AND trashed=0", (ident,))
-            }
+            require(db, "projects", ident)
+            start = db.execute(
+                "SELECT coalesce(max(position),0)+1 FROM tasks WHERE project_id=?", (ident,)
+            ).fetchone()[0]
+            ids = [
+                db.execute(
+                    "INSERT INTO tasks(project_id,title,position) VALUES(?,?,?)", (ident, title, i)
+                ).lastrowid
+                for i, title in enumerate(titles, start)
+            ]
+        return {"ids": ids}, 201
+
+    @app.put("/api/areas/order")
+    @app.put("/api/projects/<int:ident>/order")
+    def order(ident=None):
+        data = payload()
+        ids = data.get("ids")
+        with planner() as db:
+            if ident is None:
+                table = "areas"
+                rows = db.execute("SELECT id FROM areas ORDER BY position,id")
+            else:
+                table = "tasks"
+                require(db, "projects", ident)
+                rows = db.execute(
+                    "SELECT id FROM tasks WHERE project_id=? AND trashed=0 ORDER BY position,id",
+                    (ident,),
+                )
+            existing = [r[0] for r in rows]
             if (
                 not isinstance(ids, list)
                 or not all(type(i) is int for i in ids)
                 or len(ids) != len(existing)
-                or set(ids) != existing
+                or set(ids) != set(existing)
+                or data.get("previous") != existing
             ):
-                abort(409, "Refresh the project before reordering.")
-            db.executemany("UPDATE tasks SET position=? WHERE id=?", enumerate(ids))
+                abort(409, "The order changed. Refresh and try again.")
+            db.executemany(f"UPDATE {table} SET position=? WHERE id=?", enumerate(ids))
         return "", 204

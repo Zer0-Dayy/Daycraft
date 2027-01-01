@@ -99,11 +99,11 @@ def initialize(path):
     with connect(path) as db:
         db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version > 3:
+        if version > 4:
             raise RuntimeError("This database requires a newer version of Daycraft.")
-        if version < 3:
+        if version < 4:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
-                backup = Path(str(path) + ".pre-v3")
+                backup = Path(str(path) + (".pre-v3" if version < 3 else ".pre-v3.1"))
                 if not backup.exists():
                     temporary = backup.with_suffix(".pending")
                     target = sqlite3.connect(temporary)
@@ -112,7 +112,23 @@ def initialize(path):
                     finally:
                         target.close()
                     temporary.replace(backup)
-            db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "\nPRAGMA user_version = 3; COMMIT;")
+            db.executescript(
+                "BEGIN IMMEDIATE;\n"
+                + SCHEMA
+                + """
+                ALTER TABLE areas ADD COLUMN position INTEGER;
+                WITH ordering AS (
+                    SELECT id, row_number() OVER (ORDER BY name COLLATE NOCASE, id) AS pos FROM areas
+                )
+                UPDATE areas SET position=(SELECT pos FROM ordering WHERE ordering.id=areas.id);
+                CREATE TRIGGER append_area AFTER INSERT ON areas WHEN NEW.position IS NULL BEGIN
+                    UPDATE areas SET position=(SELECT coalesce(max(position),0)+1 FROM areas)
+                    WHERE id=NEW.id;
+                END;
+                PRAGMA user_version = 4;
+                COMMIT;
+            """
+            )
 
 
 def definitions_on(db, day):
