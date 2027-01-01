@@ -11,6 +11,7 @@ from flask import abort, g, request, jsonify, render_template
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import InvalidInput, storage, text_field
+from .projects import form_with_image
 
 LIFETIME = 30 * 86400
 
@@ -150,9 +151,7 @@ def register(app):
 
     @app.put("/api/profile")
     def profile():
-        body = request.get_json()
-        if not isinstance(body, dict):
-            abort(400)
+        body, photo = form_with_image()
         name = text_field(body.get("username"), "Username", 60)
         zone = text_field(body.get("timezone"), "Timezone", 80)
         try:
@@ -161,6 +160,8 @@ def register(app):
             raise InvalidInput("Choose a valid IANA timezone.")
         uid = g.user["id"]
         with storage.connect(primary) as db:
+            if photo is not None and uid != 1:
+                db.execute("ATTACH DATABASE ? AS planner", (str(g.database),))
             db.execute("BEGIN IMMEDIATE")
             if db.execute("SELECT 1 FROM accounts WHERE username=? AND id!=?", (name, uid)).fetchone():
                 abort(409, "That username is taken.")
@@ -174,4 +175,7 @@ def register(app):
                 )
                 db.execute("DELETE FROM sessions WHERE user_id=? AND token!=?", (uid, g.token))
             db.execute("UPDATE accounts SET username=?,timezone=? WHERE id=?", (name, zone, uid))
+            if photo is not None:
+                table = "main.avatar" if uid == 1 else "planner.avatar"
+                db.execute(f"INSERT OR REPLACE INTO {table} VALUES(1,?)", (photo,))
         return {"ok": True}

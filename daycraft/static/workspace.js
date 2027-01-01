@@ -1,4 +1,4 @@
-import { api, byId, element as el, iconButton, write } from "./ui.js";
+import { api, byId, element as el, iconButton, saveWithImage, write } from "./ui.js";
 import { setupSettings } from "./settings.js";
 
 const states = { idea: "Idea", planned: "Planned", in_progress: "In progress", completed: "Completed" };
@@ -17,6 +17,11 @@ const priorities = [
   [1, "Medium"],
   [0, "Low"],
 ];
+function deadline(task, today) {
+  if (!task.due) return "";
+  if (active(task) && task.due < today) return "Overdue · " + task.due;
+  return task.due === today ? "Due today" : "Due " + task.due;
+}
 const active = (t) => !t.trashed && !["done", "cancelled", "archived"].includes(t.status);
 const label = (text, input) => el("label", "field", text, input);
 const hint = (text) => el("p", "muted", text);
@@ -59,6 +64,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     search = "",
     listFilter = "",
     showDone = false;
+  const expandedTasks = new Set();
   const dialog = byId("workspace-dialog");
   const projectsView = byId("projects-view");
   const error = (e) => notify(e.message, true);
@@ -175,7 +181,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     const name = input(project?.name, true);
     const area = select(
       [["", "Uncategorized"], ...options(state.areas)],
-      project ? project.area_id : selectedArea,
+      project ? project.area_id : selectedArea === "none" ? "" : selectedArea,
     );
     const description = input(project?.description, false, "textarea");
     const status = select(Object.entries(states), project?.state || "in_progress");
@@ -189,9 +195,9 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     ];
     const clear = input("", false, "checkbox");
     if (project?.picture) fields.push(el("label", "step-label", clear, "Remove current cover"));
-    let savedId = project?.id;
+    const savedId = project?.id;
     modal(project ? "Edit project" : "New project", fields, "Save project", async () => {
-      const result = await write(
+      const result = await saveWithImage(
         savedId ? "/api/projects/" + savedId : "/api/projects",
         savedId ? "PUT" : "POST",
         {
@@ -199,17 +205,13 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
           state: status.value,
           description: description.value,
           area_id: Number(area.value) || null,
+          clear_cover: clear.checked,
         },
+        cover.files[0],
       );
-      savedId = result.id;
-      if (cover.files.length || clear.checked)
-        await api("/api/projects/" + savedId + "/cover", {
-          method: cover.files.length ? "PUT" : "DELETE",
-          body: cover.files[0],
-        });
       selectedArea = "";
       search = "";
-      location.hash = "projects/" + savedId;
+      location.hash = "projects/" + result.id;
     });
   }
   function deleteProject(project) {
@@ -360,7 +362,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       home && task.project,
       task.carried && "Carried over",
       !home && statuses[task.status],
-      task.due && "Due " + task.due,
+      deadline(task, home ? dashboard.today : state.today),
       task.priority != null && ["Low", "Medium", "High"][task.priority],
       task.steps.length && count + "/" + task.steps.length + " steps",
       ...task.tags.map((t) => "#" + t),
@@ -420,10 +422,20 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
           ),
         );
       if (home) row.append(steps);
-      else
-        row.append(
-          el("details", "", el("summary", "", "Subtasks · " + count + "/" + task.steps.length), steps),
+      else {
+        const group = el(
+          "details",
+          "",
+          el("summary", "", "Subtasks · " + count + "/" + task.steps.length),
+          steps,
         );
+        group.open = expandedTasks.has(task.id);
+        group.addEventListener("toggle", () => {
+          if (group.open) expandedTasks.add(task.id);
+          else expandedTasks.delete(task.id);
+        });
+        row.append(group);
+      }
     }
     return row;
   }
@@ -565,6 +577,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
     query.placeholder = "Search tasks or tags";
     query.setAttribute("aria-label", query.placeholder);
     const list = el("div", "checklist-items");
+    const allDone = tasks.length && tasks.every((t) => t.status === "done");
     function redraw() {
       const results = tasks.filter(
         (t) => (showDone || t.status !== "done") && matches(t, listFilter.toLowerCase()),
@@ -572,7 +585,17 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       list.replaceChildren(
         ...(results.length
           ? results.map((t) => taskRow(t))
-          : [el("p", "empty", tasks.length ? "No matching tasks." : "Add a task to start planning.")]),
+          : [
+              el(
+                "p",
+                "empty",
+                allDone && !showDone
+                  ? "All tasks complete. Select Show completed to review them."
+                  : tasks.length
+                    ? "No matching tasks."
+                    : "Add a task to start planning.",
+              ),
+            ]),
       );
     }
     query.oninput = () => {
@@ -638,6 +661,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       query.setAttribute("aria-label", query.placeholder);
       const area = select([["", "All areas"], ...options(state.areas)]);
       const project = select([["", "All projects"], ...options(state.projects)]);
+      const projectsById = new Map(state.projects.map((p) => [p.id, p]));
       const priority = select([["all", "Any priority"], ...priorities]);
       const due = select([
         ["", "Any date"],
@@ -662,7 +686,7 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
       function redraw() {
         const rows = [];
         for (const t of tasks) {
-          const p = state.projects.find((p) => p.id === t.project_id);
+          const p = projectsById.get(t.project_id);
           if (
             (area.value && p.area_id !== Number(area.value)) ||
             (project.value && t.project_id !== Number(project.value)) ||
@@ -680,8 +704,8 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
             update();
           });
           const details = [
+            deadline(t, day),
             p.name,
-            t.due && "Due " + t.due,
             t.priority != null && ["Low", "Medium", "High"][t.priority],
             t.status === "done" && "Done",
           ].filter(Boolean);
@@ -690,14 +714,31 @@ export function setupWorkspace({ notify, loadDashboard, progressLabel }) {
               "label",
               "pick-row",
               box,
-              el("span", "", t.title, el("small", "habit-meta", details.join(" · "))),
+              el(
+                "span",
+                "",
+                t.title,
+                el(
+                  "small",
+                  active(t) && t.due && t.due < day ? "habit-meta overdue" : "habit-meta",
+                  details.join(" · "),
+                ),
+              ),
             ),
           );
         }
         list.replaceChildren(...(rows.length ? rows : [hint("No matching tasks.")]));
         update();
       }
-      for (const field of [query, area, project, priority, due, tag]) field.oninput = redraw;
+      area.oninput = () => {
+        const available = state.projects.filter((p) => !area.value || p.area_id === Number(area.value));
+        project.replaceChildren(
+          new Option("All projects", ""),
+          ...available.map((p) => new Option(p.name, p.id)),
+        );
+        redraw();
+      };
+      for (const field of [query, project, priority, due, tag]) field.oninput = redraw;
       redraw();
       modal(
         "Plan My Day",

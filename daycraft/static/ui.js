@@ -65,6 +65,15 @@ export function write(path, method, data) {
   });
 }
 
+export function saveWithImage(path, method, data, image) {
+  if (!image) return write(path, method, data);
+  if (image.size > 12 * 1024 ** 2) throw new Error("Choose an image up to 12 MiB.");
+  const body = new FormData();
+  body.append("data", JSON.stringify(data));
+  body.append("image", image);
+  return api(path, { method, body });
+}
+
 export function showError(id, message = "") {
   byId(id).textContent = message;
   byId(id).hidden = !message;

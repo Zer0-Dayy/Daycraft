@@ -459,3 +459,32 @@ progress::-webkit-progress-value {
     padding-inline: 4px;
   }
 }
+
+.pick-row .overdue {
+  color: var(--error);
+}
+.pick-row:has(input:checked) {
+  box-shadow: inset 3px 0 var(--focus);
+}
+#workspace-dialog .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding-bottom: 12px;
+  margin-bottom: -12px;
+}
+#workspace-dialog .field,
+.pick-row > span,
+.project-summary > div {
+  min-width: 0;
+}
+.area-tabs .button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.project-summary img {
+  flex: none;
+}
+.notice {
+  pointer-events: none;
+}

@@ -31,6 +31,21 @@ def image_bytes(raw):
         raise InvalidInput("Choose a readable JPEG, PNG or WebP image.")
 
 
+def form_with_image():
+    """Accept a JSON request or validate an optional photo before saving any fields."""
+    if request.mimetype != "multipart/form-data":
+        return payload(), None
+    request.max_content_length = 13 * 1024**2
+    try:
+        data = json.loads(request.form["data"])
+    except (ValueError, KeyError, RecursionError):
+        abort(400, "Invalid form data.")
+    if not isinstance(data, dict):
+        abort(400)
+    file = request.files.get("image")
+    return data, image_bytes(file.read()) if file else None
+
+
 def payload():
     data = request.get_json()
     if not isinstance(data, dict):
@@ -265,6 +280,8 @@ def register(app):
     @app.post("/api/projects")
     @app.route("/api/projects/<int:ident>", methods=["PUT", "DELETE"])
     def project(ident=None):
+        if request.method != "DELETE":
+            body, cover = form_with_image()
         with planner() as db:
             if ident is not None:
                 require(db, "projects", ident)
@@ -275,7 +292,6 @@ def register(app):
                 )
                 db.execute("DELETE FROM projects WHERE id=?", (ident,))
                 return "", 204
-            body = payload()
             area_id = body.get("area_id")
             if area_id is not None:
                 require(db, "areas", area_id)
@@ -294,6 +310,8 @@ def register(app):
                     "UPDATE projects SET area_id=?,name=?,state=?,description=? WHERE id=?",
                     (*fields, ident),
                 )
+            if cover is not None or body.get("clear_cover") is True:
+                db.execute("UPDATE projects SET cover=? WHERE id=?", (cover, ident))
             return {"id": ident}
 
     @app.route("/api/projects/<int:ident>/cover", methods=["GET", "PUT", "DELETE"])
@@ -306,7 +324,7 @@ def register(app):
         with storage.connect(g.database) as db:
             if ident is not None:
                 current = require(db, "projects", ident)["cover"]
-                if request.method != "GET":
+                if request.method in ("PUT", "DELETE"):
                     db.execute("UPDATE projects SET cover=? WHERE id=?", (image, ident))
             else:
                 row = db.execute("SELECT image FROM avatar").fetchone()
@@ -315,7 +333,7 @@ def register(app):
                     db.execute("INSERT OR REPLACE INTO avatar VALUES(1,?)", (image,))
                 elif request.method == "DELETE":
                     db.execute("DELETE FROM avatar")
-            if request.method != "GET":
+            if request.method in ("PUT", "DELETE"):
                 return "", 204
             if not current:
                 abort(404)
@@ -324,6 +342,8 @@ def register(app):
     @app.post("/api/tasks")
     @app.route("/api/tasks/<int:ident>", methods=["PUT", "DELETE"])
     def task(ident=None):
+        # A single long checklist can exceed the small default request limit.
+        request.max_content_length = 4 * 1024**2
         with planner() as db:
             old = decode(require(db, "tasks", ident)) if ident is not None else {}
             if request.method == "DELETE":

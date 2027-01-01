@@ -98,10 +98,50 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(state["tasks"][0]["note"], "notes")
         self.assertFalse(self.client.get("/api/dashboard").json["tasks"])
         for route in ("/api/avatar", "/api/projects/1/cover"):
-            self.assertEqual(self.client.get(route).content_type, "image/webp")
+            before = self.client.get(route)
+            self.assertEqual(before.content_type, "image/webp")
+            self.assertEqual(self.client.head(route).status_code, 200)
+            self.assertEqual(self.client.get(route).data, before.data)
         self.client.delete("/api/tasks/1")
         self.assertTrue(self.submit(files, key, True).json["duplicate"])
         self.assertTrue(self.client.get("/api/workspace").json["tasks"][0]["trashed"])
+
+    def test_invalid_photo_does_not_create_project_or_change_credentials(self):
+        def form(data):
+            return {"image": (io.BytesIO(b"invalid"), "photo.png"), "data": json.dumps(data)}
+
+        self.assertEqual(self.client.post("/api/projects", data=form({"name": "Book"})).status_code, 400)
+        self.assertFalse(self.client.get("/api/workspace").json["projects"])
+        profile = {
+            "username": "changed",
+            "timezone": "UTC",
+            "current": "testing1234",
+            "password": "new password",
+        }
+        self.assertEqual(self.client.put("/api/profile", data=form(profile)).status_code, 400)
+        self.assertEqual(
+            self.client.post(
+                "/api/login", json={"username": "owner", "password": "testing1234"}
+            ).status_code,
+            200,
+        )
+
+    def test_invited_avatar_is_private(self):
+        code = self.client.post("/api/invite").json["code"]
+        other = self.client.application.test_client()
+        other.environ_base["HTTP_X_DAYCRAFT"] = "guest"
+        account = {"username": "reader", "password": "read more books", "code": code}
+        self.assertEqual(other.post("/api/signup", json=account).status_code, 200)
+        other.environ_base["HTTP_X_DAYCRAFT"] = "2"
+        image = io.BytesIO()
+        Image.new("RGB", (8, 8), "blue").save(image, "PNG")
+        data = {
+            "data": json.dumps({"username": "reader", "timezone": "UTC"}),
+            "image": (io.BytesIO(image.getvalue()), "a.png"),
+        }
+        self.assertEqual(other.put("/api/profile", data=data).status_code, 200)
+        self.assertEqual(other.get("/api/avatar").status_code, 200)
+        self.assertEqual(self.client.get("/api/avatar").status_code, 404)
 
     def test_json_uid_links_and_partial_rollback(self):
         data = {

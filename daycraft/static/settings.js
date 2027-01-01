@@ -1,4 +1,4 @@
-import { api, byId, element, write } from "./ui.js";
+import { api, byId, element, saveWithImage, write } from "./ui.js";
 
 export function setupSettings(notify, refresh) {
   const on = (id, callback) => {
@@ -24,8 +24,7 @@ export function setupSettings(notify, refresh) {
   });
   on("profile", async () => {
     const file = byId("avatar-file").files[0];
-    await write("/api/profile", "PUT", Object.fromEntries(new FormData(byId("profile"))));
-    if (file) await api("/api/avatar", { method: "PUT", body: file });
+    await saveWithImage("/api/profile", "PUT", Object.fromEntries(new FormData(byId("profile"))), file);
     location.reload();
   });
   on("clear-avatar", async () => {
