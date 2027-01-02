@@ -81,11 +81,13 @@ class CompanionTest(unittest.TestCase):
         password = "temporary-passphrase"
         with ubuntu.post("/api/backups/export", json=dict(password=password)) as response:
             backup = response.data
-        for action in ("preview", "restore"):
-            fields = dict(backup=(io.BytesIO(backup), "ubuntu.zip"), password=password)
-            if action == "restore":
-                fields["key"] = result.json["key"]
+
+        def upload(action, **kwargs):
+            fields = dict(backup=(io.BytesIO(backup), "ubuntu.zip"), password=password, **kwargs)
             result = mac.post("/api/backups/" + action, data=fields)
             self.assertEqual(result.status_code, 200, result.json)
+            return result.json
+
+        upload("restore", key=upload("preview")["key"])
         self.assertFalse(mac.get("/api/companion").json["paired"])
         self.assertEqual(len(mac.get("/api/workspace").json["areas"]), 3)
