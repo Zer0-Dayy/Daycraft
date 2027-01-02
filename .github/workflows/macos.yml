@@ -27,9 +27,28 @@ jobs:
       - name: Package signed app and disk image
         run: packaging/macos/build.sh
       - name: Launch from the mounted disk image
+        timeout-minutes: 3
         run: packaging/macos/test.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Daycraft-Apple-Silicon
           path: dist/*.dmg*
           if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && contains(github.event.head_commit.message, '[publish-macos-4.0.0]')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Daycraft-Apple-Silicon
+      - name: Add only the Mac assets to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dmg=Daycraft-4.0.0-macOS-arm64.dmg
+          sha256sum --check "$dmg.sha256"
+          gh release upload v4.0.0 "$dmg" "$dmg.sha256" --repo "$GITHUB_REPOSITORY"

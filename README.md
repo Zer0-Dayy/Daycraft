@@ -1,6 +1,6 @@
 # Daycraft 4.0.0
 
-A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. The server runs in one Docker container with SQLite on AMD64 or ARM64. The Ubuntu companion works offline with optional manual synchronization.
+A private daily planner for CasaOS with a repeating weekly timetable, project tasks, independent habits and a year of Flow State history. The server runs in one Docker container with SQLite on AMD64 or ARM64. The Ubuntu and Apple Silicon Mac companions work offline with optional manual synchronization.
 
 ## Install on CasaOS
 
@@ -47,11 +47,27 @@ sudo apt install ./daycraft_4.0.0_all.deb
 
 Ubuntu installs GTK 4, WebKit and the Python dependencies. Enable the Universe repository if APT cannot find a package. Launch **Daycraft** from Applications. There is one planner per Ubuntu user, protected by the Ubuntu login. Closing the window stops the private loopback server. There is no autostart, tray process or background sync. Data stays in `~/.local/share/daycraft/` or your configured XDG data directory across upgrades. Use the same APT command with a newer installer to upgrade.
 
-### Sync manually
+## Install on an Apple Silicon Mac
+
+Requires macOS 14 Sonoma or newer and an Apple silicon chip. The app includes its own Python runtime and uses macOS WebKit. No Docker, Homebrew or Rosetta installation is needed.
+
+1. Download the [Daycraft DMG](https://github.com/Zer0-Dayy/Daycraft/releases/download/v4.0.0/Daycraft-4.0.0-macOS-arm64.dmg) and its [SHA-256 checksum](https://github.com/Zer0-Dayy/Daycraft/releases/download/v4.0.0/Daycraft-4.0.0-macOS-arm64.dmg.sha256).
+2. In Terminal, run the following from the folder containing both downloads. Stop if the result does not say `OK`.
+
+   ```bash
+   shasum -a 256 -c Daycraft-4.0.0-macOS-arm64.dmg.sha256
+   ```
+
+3. Open the DMG, drag **Daycraft** into **Applications** and eject the disk image.
+4. Launch Daycraft from Applications. The app is ad hoc signed and has no Apple notarization. If macOS blocks it because it cannot verify the developer, open **System Settings → Privacy & Security** after the first launch attempt. Choose **Open Anyway** for Daycraft only if you trust the verified download. Keep system security settings enabled.
+
+The app works offline immediately. Each Mac user has one planner in `~/Library/Application Support/Daycraft/`. Close the window or press ⌘Q to quit. The local server exits with the app. Replacing the app leaves your data folder in place. To copy a planner without connecting to a server, export a personal Daycraft ZIP and restore it under **Settings → Backup & restore**.
+
+## Sync manually
 
 1. On the server, sign in to the desired account and open **Settings → Paired devices → Create pairing code**. The code expires in five minutes.
 2. On the laptop, open **Settings → Home server**. Enter `home-server.local` or a LAN IP for port 3000, or use an HTTPS URL such as `https://planner.example.org`. Explicit ports are supported. Use HTTP only on a trusted private network. HTTP exposes the pairing code, device token and planner in transit.
-3. Enter the code and choose **Pair server**. The laptop stores the token in the Ubuntu login keyring. Then choose **Sync now**, review the first merge and confirm. Save schedule drafts first.
+3. Enter the code and choose **Pair server**. The companion stores its token in macOS Keychain or the Ubuntu login keyring. Allow local network access on macOS if prompted when contacting your home server. Then choose **Sync now**, review the first merge and confirm. Save schedule drafts first.
 4. Choose **Sync now** whenever you return home. The laptop initiates every sync. Both copies keep independent edits, including reopened tasks, dated check-ins and deletions. Review conflicting changes and likely duplicates before committing. A timetable is resolved as one unit. If the connection drops, reconnect and press **Sync now** again.
 
 Use **Revoke access** on the server to block a lost device. This cannot erase its offline copy. Disconnect on the laptop before changing the server address. Changing your server password revokes paired devices. Pairing does not share account passwords or other users’ records.
@@ -64,7 +80,7 @@ Only the server administrator can select **Entire server**. Encryption is mandat
 
 To restore, choose a Daycraft ZIP, enter its password if needed and select **Preview restore**. Check the date, account scope and counts before confirming replacement. Restore replaces saved data, including edits since export. A personal restore keeps the signed-in account password. A server restore signs everyone out. On a fresh server, create the initial administrator first, restore from its Settings, then use the restored administrator login. Pair devices again after restoring. Daycraft supports up to 512 MiB of uncompressed backup content. Allow disk space for staging and recovery, and configure reverse proxy upload limits accordingly.
 
-Before replacement Daycraft saves a private `recovery-*` folder beside the database. Protect it like the live database. For emergency rollback, stop Daycraft and save the current data folder separately. In a clean data directory copy `1.sqlite3` to `daycraft.sqlite3` and each additional `N.sqlite3` to `daycraft.user-N.sqlite3` on CasaOS. For a personal restore, preserve other users’ planner files from the same installation. On Ubuntu use `planner.sqlite3` for file 1. Never mix old WAL files with restored databases.
+Before replacement Daycraft saves a private `recovery-*` folder beside the database. Protect it like the live database. For emergency rollback, stop Daycraft and save the current data folder separately. In a clean data directory copy `1.sqlite3` to `daycraft.sqlite3` and each additional `N.sqlite3` to `daycraft.user-N.sqlite3` on CasaOS. For a personal restore, preserve other users’ planner files from the same installation. On Ubuntu and macOS use `planner.sqlite3` for file 1. Never mix old WAL files with restored databases.
 
 ## Migrate from Tududi
 

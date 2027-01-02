@@ -99,6 +99,18 @@ class Controller(NS.NSObject):
     def applicationShouldTerminateAfterLastWindowClosed_(self, app):
         return True
 
+    def applicationWillTerminate_(self, notification):
+        self.stopPlanner()
+
+    @objc.python_method
+    def stopPlanner(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+        for staging, _ in self.downloads.values():
+            staging.unlink(missing_ok=True)
+
     def applicationDidFinishLaunching_(self, notification):
         if self.smoke:
             print("Starting AppKit", flush=True)
@@ -138,9 +150,7 @@ class Controller(NS.NSObject):
 
     def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, decide):
         url = action.request().URL().absoluteString()
-        if self.smoke:
-            print("Navigation", url.split("?")[0], action.shouldPerformDownload(), flush=True)
-        if url.startswith("blob:" + self.origin):
+        if action.shouldPerformDownload() and url.startswith("blob:" + self.origin):
             decide(WK.WKNavigationActionPolicyDownload)
         elif url.startswith(self.origin):
             decide(WK.WKNavigationActionPolicyAllow)
@@ -266,7 +276,7 @@ class Controller(NS.NSObject):
             assert (self.root / "Daycraft-week.pdf").read_bytes().startswith(b"%PDF")
             self.passed = True
             print("WKWebView, PDF and encrypted ZIP verified", flush=True)
-            self.window.close()
+            AppHelper.callLater(10, self.window.close)
         else:
             self.diagnose()
             AppHelper.callLater(1, self.checkFiles)
@@ -294,16 +304,15 @@ def run(root, smoke):
             keychain(device, None)
         print("SQLite and Keychain verified", flush=True)
     zone = str(NS.NSTimeZone.localTimeZone().name())
-    server, host, controller.url = local.start(root, zone, keychain, "Mac")
+    controller.server, host, controller.url = local.start(root, zone, keychain, "Mac")
     controller.origin = "http://" + host + "/"
     app.setDelegate_(controller)
     try:
         if smoke:
-            AppHelper.callLater(22, app.terminate_, None)
+            AppHelper.callLater(45, app.terminate_, None)
         app.run()
     finally:
-        server.shutdown()
-        server.server_close()
+        controller.stopPlanner()
     return int(smoke and not controller.passed)
 
 

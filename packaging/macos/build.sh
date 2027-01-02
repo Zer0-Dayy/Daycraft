@@ -29,6 +29,7 @@ plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking":true}' 
 codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 test "$(lipo -archs "$app/Contents/MacOS/Daycraft")" = arm64
+python packaging/macos/verify.py "$app"
 image=Daycraft-4.0.0-macOS-arm64.dmg
 folder=$(mktemp -d)
 ditto "$app" "$folder/Daycraft.app"
