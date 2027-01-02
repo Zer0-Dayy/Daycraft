@@ -1,18 +1,15 @@
 """One local planner per Ubuntu user. No daemon, system service or fixed port."""
 
 import os
-import secrets
 import sys
 from pathlib import Path
-from threading import Thread
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gtk, WebKit, Gio, GLib
-from werkzeug.serving import make_server, WSGIRequestHandler
-from . import create_app, InvalidInput
+from . import InvalidInput, local
 
 APP_ID = "io.github.Zer0Dayy.Daycraft"
 
@@ -39,11 +36,6 @@ def keyring(device, *value):
         raise InvalidInput("Unlock your Ubuntu keyring and try again.")
 
 
-class PrivateRequest(WSGIRequestHandler):
-    def log_request(self, *args, **kwargs):
-        pass
-
-
 class Daycraft(Gtk.Application):
     def __init__(self):
         super().__init__(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
@@ -55,20 +47,9 @@ class Daycraft(Gtk.Application):
             self.get_active_window().present()
             return
         root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "daycraft"
-        root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        key = secrets.token_urlsafe(32)
-        app = create_app(
-            dict(
-                DESKTOP=True,
-                DATABASE=root / "planner.sqlite3",
-                LOCAL_KEY=key,
-                KEYRING=keyring,
-                TIMEZONE=GLib.TimeZone.new_local().get_identifier(),
-            )
+        self.server, host, url = local.start(
+            root, GLib.TimeZone.new_local().get_identifier(), keyring, "Ubuntu laptop"
         )
-        self.server = make_server("127.0.0.1", 0, app, threaded=True, request_handler=PrivateRequest)
-        host = app.config["LOCAL_HOST"] = f"127.0.0.1:{self.server.server_port}"
-        Thread(target=self.server.serve_forever, daemon=True).start()
         self.window = Gtk.ApplicationWindow(
             application=self, title="Daycraft", default_width=1200, default_height=800
         )
@@ -81,7 +62,7 @@ class Daycraft(Gtk.Application):
         self.web.connect("decide-policy", self.policy, host)
         self.window.set_child(self.web)
         self.window.present()
-        self.web.load_uri(f"http://{host}/?open={key}")
+        self.web.load_uri(url)
 
     def policy(self, view, decision, kind, host):
         if kind in (

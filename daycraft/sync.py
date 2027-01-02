@@ -301,7 +301,12 @@ def desktop(app, primary):
                     if url.startswith("http:") and not body.get("trusted"):
                         abort(400, "Confirm this is a trusted network.")
                     peer = post(
-                        url, "pair", dict(name="Ubuntu laptop", code=body["code"].strip().upper())
+                        url,
+                        "pair",
+                        dict(
+                            name=app.config.get("DEVICE_NAME", "Ubuntu laptop"),
+                            code=body["code"].strip().upper(),
+                        ),
                     )
                     secret(peer["device"], peer["token"])
                     db.execute(
@@ -318,7 +323,7 @@ def desktop(app, primary):
                     abort(409)
                 token = secret(device["device"])
                 if not token:
-                    raise InvalidInput("Unlock the Ubuntu keyring or pair again.")
+                    raise InvalidInput("Unlock your system credential store or pair again.")
                 return synchronize(
                     db,
                     device,
