@@ -100,6 +100,8 @@ class Controller(NS.NSObject):
         return True
 
     def applicationDidFinishLaunching_(self, notification):
+        if self.smoke:
+            print("Starting AppKit", flush=True)
         style = (
             Mac.NSWindowStyleMaskTitled
             | Mac.NSWindowStyleMaskClosable
@@ -117,6 +119,15 @@ class Controller(NS.NSObject):
         self.window.center()
         config = WK.WKWebViewConfiguration.alloc().init()
         config.setWebsiteDataStore_(WK.WKWebsiteDataStore.nonPersistentDataStore())
+        if self.smoke:
+            source = """window.smokeErrors=[];
+              window.addEventListener('error',e=>smokeErrors.push(e.message || e.target.tagName),true);
+              window.addEventListener('unhandledrejection',e=>smokeErrors.push(String(e.reason)));"""
+            config.userContentController().addUserScript_(
+                WK.WKUserScript.alloc().initWithSource_injectionTime_forMainFrameOnly_(
+                    source, WK.WKUserScriptInjectionTimeAtDocumentStart, True
+                )
+            )
         self.web = WK.WKWebView.alloc().initWithFrame_configuration_(frame, config)
         self.web.setNavigationDelegate_(self)
         self.web.setUIDelegate_(self)
@@ -127,7 +138,9 @@ class Controller(NS.NSObject):
 
     def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, decide):
         url = action.request().URL().absoluteString()
-        if action.shouldPerformDownload() and url.startswith("blob:" + self.origin):
+        if self.smoke:
+            print("Navigation", url.split("?")[0], action.shouldPerformDownload(), flush=True)
+        if url.startswith("blob:" + self.origin):
             decide(WK.WKNavigationActionPolicyDownload)
         elif url.startswith(self.origin):
             decide(WK.WKNavigationActionPolicyAllow)
@@ -160,6 +173,7 @@ class Controller(NS.NSObject):
         self, download, response, suggested, done
     ):
         if self.smoke:
+            print("Saving", suggested, flush=True)
             target = self.root / Path(suggested).name
         else:
             panel = Mac.NSSavePanel.savePanel()
@@ -184,7 +198,10 @@ class Controller(NS.NSObject):
         pending = self.downloads.pop(download, None)
         if pending:
             pending[0].unlink(missing_ok=True)
-            message(error.localizedDescription())
+            if self.smoke:
+                print(error, flush=True)
+            else:
+                message(error.localizedDescription())
 
     def webView_didFinishNavigation_(self, view, navigation):
         if self.smoke:
@@ -198,9 +215,6 @@ class Controller(NS.NSObject):
           if (!document.body.hasAttribute('data-desktop') || document.querySelector('#home-pdf').disabled)
             return false;
           document.querySelector('#home-pdf').click();
-          location.hash='#settings';
-          document.querySelector('#backup-password').value='temporary-test';
-          document.querySelector('#backup-export').click();
           return true;
         })()
         """
@@ -210,14 +224,39 @@ class Controller(NS.NSObject):
                 print(error, flush=True)
                 self.window.close()
             elif ready:
+                print("Planner ready", flush=True)
                 AppHelper.callLater(1, self.checkFiles)
             else:
+                self.diagnose()
                 AppHelper.callLater(1, self.checkPlanner)
 
         self.web.evaluateJavaScript_completionHandler_(script, completed)
 
     @objc.python_method
+    def diagnose(self):
+        self.web.evaluateJavaScript_completionHandler_(
+            "JSON.stringify([document.title,document.body.innerText.slice(-150),window.smokeErrors])",
+            lambda value, error: print("Waiting", value, error, flush=True),
+        )
+
+    @objc.python_method
+    def exportBackup(self):
+        self.web.evaluateJavaScript_completionHandler_(
+            """
+          (() => {
+          location.hash='#settings';
+          document.querySelector('#backup-password').value='temporary-test';
+          document.querySelector('#backup-export').click();
+          })()
+        """,
+            None,
+        )
+
+    @objc.python_method
     def checkFiles(self):
+        if not self.requested_zip and (self.root / "Daycraft-week.pdf").exists():
+            self.requested_zip = True
+            self.exportBackup()
         files = list(self.root.glob("*.zip"))
         if files and (self.root / "Daycraft-week.pdf").exists():
             from .backups import unpack
@@ -229,6 +268,7 @@ class Controller(NS.NSObject):
             print("WKWebView, PDF and encrypted ZIP verified", flush=True)
             self.window.close()
         else:
+            self.diagnose()
             AppHelper.callLater(1, self.checkFiles)
 
 
@@ -240,6 +280,7 @@ def run(root, smoke):
     controller = Controller.alloc().init()
     controller.smoke = smoke
     controller.passed = False
+    controller.requested_zip = False
     controller.downloads = {}
     controller.root = root
     if smoke:
@@ -258,7 +299,7 @@ def run(root, smoke):
     app.setDelegate_(controller)
     try:
         if smoke:
-            AppHelper.callLater(50, app.terminate_, None)
+            AppHelper.callLater(22, app.terminate_, None)
         app.run()
     finally:
         server.shutdown()
